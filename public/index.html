@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v114">
+<meta name="app-version" content="2026-12-08-v115">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11732,6 +11732,7 @@ async function pdfDehari(pid){
 let ccProjectId='';
 let ccDirty=false;
 let ccHydrating=false;
+let ccKeepForm=false;
 function ccNum(raw){
   if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
   if(raw==null)return null;
@@ -12014,9 +12015,21 @@ function ccPreview(){
   box.innerHTML=html;
   return calc;
 }
+function ccFormTouched(){
+  if(ccDirty||ccKeepForm)return true;
+  const walk=v=>{
+    if(v==null)return false;
+    if(typeof v==='string')return v.trim()!=='';
+    if(Array.isArray(v))return v.length>0||v.some(walk);
+    if(typeof v==='object')return Object.keys(v).some(k=>walk(v[k]));
+    return false;
+  };
+  try{return walk(ccReadForm());}catch(e){return false;}
+}
 function ccOnInput(){
   if(ccHydrating)return;
   ccDirty=true;
+  ccKeepForm=true;
   ccPreview();
 }
 function renderCovered(){
@@ -12037,27 +12050,34 @@ function renderCovered(){
   if(empty)empty.style.display='none';
   if(form)form.style.display='';
   if(!projects.some(p=>p.id===ccProjectId)){
+    const had=!!ccProjectId;
     ccProjectId=projects[0].id;
     ccDirty=false;
+    if(had&&ccFormTouched())ccKeepForm=true;
   }
   if(filters){
     filters.innerHTML=projects.map(p=>`<div class="ftab${p.id===ccProjectId?' on':''}" onclick="ccPick('${jsq(p.id)}')">${htmlEsc(p.name||'Project')}</div>`).join('');
   }
-  if(!ccDirty)ccFill(projectById(ccProjectId));
+  // A project switch keeps the measurements on screen. Load a saved calculator only when the form has not been filled yet.
+  if(!ccKeepForm&&!ccDirty)ccFill(projectById(ccProjectId));
   ccPreview();
 }
-function ccPick(id){
-  if(!id||id===ccProjectId)return;
-  if(ccDirty&&!ccSave({silent:true,skipRender:true}))return;
+function ccSwitchProject(id){
+  if(!id||id===ccProjectId)return true;
+  const keep=ccFormTouched();
+  if(ccDirty&&!ccSave({silent:true,skipRender:true}))return false;
   ccProjectId=id;
   ccDirty=false;
+  if(keep)ccKeepForm=true;
+  return true;
+}
+function ccPick(id){
+  if(!ccSwitchProject(id))return;
   renderCovered();
 }
 function goCovered(pid){
   if(pid&&pid!==ccProjectId){
-    if(ccDirty&&!ccSave({silent:true,skipRender:true}))return;
-    ccProjectId=pid;
-    ccDirty=false;
+    if(!ccSwitchProject(pid))return;
   }else if(pid) ccProjectId=pid;
   const bi=[...document.querySelectorAll('.bnav .bi')].find(el=>/goPage\('covered'/.test(el.getAttribute('onclick')||''));
   goPage('covered',bi||null,'Covered Calculator');
@@ -13482,7 +13502,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v114';
+const APP_VERSION='2026-12-08-v115';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
