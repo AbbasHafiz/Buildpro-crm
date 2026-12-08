@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v113">
+<meta name="app-version" content="2026-12-08-v114">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -12081,49 +12081,60 @@ function ccPdfFile(name){
   const base='Completion-Handover-'+(String(name||'Project').replace(/[^\w\-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'')||'Project');
   return base+'-'+today()+'.pdf';
 }
-function ccPdfWall(doc,y,wall){
-  y=drawAgrPdfHead(doc,wall.label,y);
-  const rows=[];
-  const side=(label,v)=>{if(v!=null)rows.push([label,ccFmtQty(v)+' ft']);};
-  side('Left length',wall.left);
-  side('Right length',wall.right);
-  side('Front length',wall.front);
-  side('Back length',wall.back);
-  if(wall.height!=null)rows.push(['Height',ccFmtQty(wall.height)+' ft']);
-  if(wall.area!=null)rows.push(['Wall area',ccFmtQty(wall.area)+' sq ft']);
-  if(wall.rate!=null)rows.push(['Rate','PKR '+fmt(wall.rate)]);
-  if(wall.amount!=null)rows.push(['Amount','PKR '+fmt(wall.amount)]);
+function ccPdfMetric(v){
+  return v==null?'—':ccFmtQty(v);
+}
+function ccPdfCols(doc,y,head,body,colStyles){
   doc.autoTable({
     startY:y,
-    body:rows.length?rows:[['—','—']],
-    styles:{fontSize:9,cellPadding:2.4,textColor:[30,30,30]},
-    columnStyles:{1:{halign:'right',fontStyle:'bold'}},
+    head:[head],
+    body:[body],
+    styles:{fontSize:8,cellPadding:1.6,textColor:[30,30,30],halign:'center',valign:'middle',overflow:'linebreak'},
+    headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:7.5,halign:'center'},
+    columnStyles:colStyles||{},
     rowPageBreak:'avoid',
+    pageBreak:'avoid',
     margin:{left:14,right:14,bottom:18}
   });
-  return (doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+8;
+  return (doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+2;
+}
+function ccPdfWall(doc,y,wall){
+  y=drawAgrPdfHead(doc,wall.label,y);
+  y=ccPdfCols(doc,y,
+    ['Left','Right','Front','Back','Height','Area','Rate','Amount'],
+    [
+      ccPdfMetric(wall.left),
+      ccPdfMetric(wall.right),
+      ccPdfMetric(wall.front),
+      ccPdfMetric(wall.back),
+      ccPdfMetric(wall.height),
+      wall.area==null?'—':ccFmtQty(wall.area)+' sq ft',
+      wall.rate==null?'—':'PKR '+fmt(wall.rate),
+      wall.amount==null?'—':'PKR '+fmt(wall.amount)
+    ],
+    {7:{fontStyle:'bold'}}
+  );
+  return y+2;
 }
 function ccPdfVolume(doc,y,line){
   y=drawAgrPdfHead(doc,line.label,y);
-  const rows=line.mode==='amount'
-    ?[['Amount','PKR '+fmt(line.amount)]]
-    :[
-      ['Length',ccFmtQty(line.l)+' ft'],
-      ['Width',ccFmtQty(line.w)+' ft'],
-      ['Depth',ccFmtQty(line.d)+' ft'],
-      ['Quantity',ccFmtQty(line.qty)+' cu ft']
-    ];
-  if(line.mode!=='amount'&&line.rate!=null)rows.push(['Rate','PKR '+fmt(line.rate)+' per cu ft']);
-  if(line.mode!=='amount'&&line.amount!=null)rows.push(['Amount','PKR '+fmt(line.amount)]);
-  doc.autoTable({
-    startY:y,
-    body:rows,
-    styles:{fontSize:9,cellPadding:2.4,textColor:[30,30,30]},
-    columnStyles:{1:{halign:'right',fontStyle:'bold'}},
-    rowPageBreak:'avoid',
-    margin:{left:14,right:14,bottom:18}
-  });
-  return (doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+8;
+  if(line.mode==='amount'){
+    y=ccPdfCols(doc,y,['Amount'],['PKR '+fmt(line.amount)],{0:{fontStyle:'bold'}});
+    return y+2;
+  }
+  y=ccPdfCols(doc,y,
+    ['Length','Width','Depth','Quantity','Rate','Amount'],
+    [
+      ccFmtQty(line.l)+' ft',
+      ccFmtQty(line.w)+' ft',
+      ccFmtQty(line.d)+' ft',
+      ccFmtQty(line.qty)+' cu ft',
+      line.rate==null?'—':'PKR '+fmt(line.rate),
+      line.amount==null?'—':'PKR '+fmt(line.amount)
+    ],
+    {5:{fontStyle:'bold'}}
+  );
+  return y+2;
 }
 function ccPdfDoc(proj,calc){
   const doc=bPDF();
@@ -12178,24 +12189,17 @@ function ccPdfDoc(proj,calc){
   if(calc.boundary)y=ccPdfWall(doc,y,calc.boundary);
   const priced=[calc.tank,...calc.customs].filter(line=>line&&line.amount!=null);
   priced.forEach(line=>{y=ccPdfVolume(doc,y,line);});
-  const moneyBody=[['Money total','PKR '+fmt(calc.moneyTotal)]];
+  const moneyHead=['Money total'];
+  const moneyRow=['PKR '+fmt(calc.moneyTotal)];
   if(calc.discountApplied>0){
-    moneyBody.push(['Discount','PKR '+fmt(calc.discountApplied)]);
-    moneyBody.push(['Net','PKR '+fmt(calc.net)]);
+    moneyHead.push('Discount','Net');
+    moneyRow.push('PKR '+fmt(calc.discountApplied),'PKR '+fmt(calc.net));
   }
-  moneyBody.push(['Amount received','PKR '+fmt(calc.received)]);
-  if(y>250){doc.addPage();y=20;}
-  doc.autoTable({
-    startY:y,
-    body:moneyBody,
-    foot:[['Remaining','PKR '+fmt(calc.remaining)]],
-    styles:{fontSize:10,cellPadding:3,textColor:[30,30,30]},
-    footStyles:pdfFootStyles('gold'),
-    columnStyles:{1:{halign:'right',fontStyle:'bold'}},
-    rowPageBreak:'avoid',
-    showFoot:'lastPage',
-    margin:{left:14,right:14,bottom:18}
-  });
+  moneyHead.push('Received','Remaining');
+  moneyRow.push('PKR '+fmt(calc.received),'PKR '+fmt(calc.remaining));
+  const moneyCols={};
+  moneyCols[moneyHead.length-1]={fontStyle:'bold'};
+  y=ccPdfCols(doc,y,moneyHead,moneyRow,moneyCols);
   drawBankFooter(doc);
   return doc;
 }
@@ -13478,7 +13482,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v113';
+const APP_VERSION='2026-12-08-v114';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
