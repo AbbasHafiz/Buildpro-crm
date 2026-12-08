@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v115">
+<meta name="app-version" content="2026-12-08-v116">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -739,6 +739,12 @@ select option{background:var(--s2);}
 
     <!-- COVERED CALCULATOR -->
     <div class="pg" id="pg-covered">
+      <div id="cc-list-view">
+        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:10px;font-size:var(--fs-xs);color:var(--mut)">Saved calculators for each project. Tap a row to open it. Tap + to add another for the current project.</div>
+        <div class="card-list" id="cc-list"></div>
+      </div>
+      <div id="cc-form-view" style="display:none">
+      <button type="button" class="btn btn-grey btn-sm" style="margin-bottom:10px" onclick="ccClose()">← Saved calculators</button>
       <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:10px;font-size:var(--fs-xs);color:var(--mut)">At project completion, enter the covered areas and walls to hand to the client. Covered area is mumty + top floor shade-to-shade + 1st floor + porch. One rate (PKR per sft) multiplies that whole area. A blank area counts as zero and stays off the PDF. Lengths are in feet.</div>
       <div class="ftabs" id="cc-proj-filters"></div>
       <div id="cc-empty" style="display:none"></div>
@@ -875,6 +881,7 @@ select option{background:var(--s2);}
           <button type="button" class="btn btn-grey" style="flex:1" onclick="pdfCovered()">⬇ Handover PDF</button>
           <button type="button" class="btn btn-gold" onclick="saveCovered()">💾 Save</button>
         </div>
+      </div>
       </div>
     </div>
 
@@ -3568,6 +3575,7 @@ function goPage(p,el,title){
   document.getElementById('pg-'+p).classList.add('on');
   if(el)el.classList.add('on');
   curPg=p;e$('tb-pg').textContent=title;cMenu();
+  if(p==='covered')ccView='list';
   if(typeof updateExpSelectBar==='function')updateExpSelectBar();
   if(typeof updateListSelBar==='function')updateListSelBar();
   if(p==='profile'){refreshProfileUI();fProfile(profileTab==='backend'?'backend':'company');}
@@ -4237,6 +4245,7 @@ function fabAction(){
     'tasks': ()=>{if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs'){iWorkOrder();O('sh-workorder');}else{iTask();O('sh-task');}},
     'exp':   ()=>{iExp();O('sh-exp');},
     'dehari':()=>{openDehari(dhPageFilter==='all'?'':dhPageFilter);},
+    'covered':()=>ccOpenNew(),
     'profile':()=>O('sh-new'),
   };
   const action=actions[curPg];
@@ -11733,6 +11742,7 @@ let ccProjectId='';
 let ccDirty=false;
 let ccHydrating=false;
 let ccKeepForm=false;
+let ccView='list';
 function ccNum(raw){
   if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
   if(raw==null)return null;
@@ -12032,7 +12042,71 @@ function ccOnInput(){
   ccKeepForm=true;
   ccPreview();
 }
+function ccSavedRows(){
+  return activeRows(D.projects).filter(p=>p.covered&&typeof p.covered==='object');
+}
+function ccRenderList(){
+  const el=e$('cc-list');
+  if(!el)return;
+  const projects=activeRows(D.projects);
+  if(!projects.length){
+    el.innerHTML='<div class="empty"><div class="empty-i">📐</div><div class="empty-t">Add a project first.<br>The covered calculator belongs to that project.</div></div>';
+    return;
+  }
+  const rows=ccSavedRows();
+  if(!rows.length){
+    el.innerHTML='<div class="empty"><div class="empty-i">📐</div><div class="empty-t">No saved calculators yet.<br>Tap + to add one for the current project.</div></div>';
+    return;
+  }
+  el.innerHTML=rows.map(p=>{
+    const calc=ccCompute(p.covered||{});
+    const showRem=calc.discountApplied>0||calc.received>0;
+    return `<div class="card" style="cursor:pointer" onclick="ccOpenSaved('${jsq(p.id)}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div style="min-width:0;flex:1">
+          <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
+          <div class="card-sub">Tap to open</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-md);color:var(--gold)">PKR ${fmt(calc.moneyTotal)}</div>
+          <div style="font-size:10px;color:var(--mut);margin-top:2px">Total</div>
+          ${showRem?`<div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);margin-top:8px">PKR ${fmt(calc.remaining)}</div><div style="font-size:10px;color:var(--mut);margin-top:2px">Remaining</div>`:''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function ccClose(){
+  ccView='list';
+  renderCovered();
+}
+function ccOpenNew(){
+  const projects=activeRows(D.projects);
+  if(!projects.length){toast('Add a project first','err');ccView='list';renderCovered();return;}
+  if(!projects.some(p=>p.id===ccProjectId)){
+    ccProjectId=projects[0].id;
+    ccDirty=false;
+  }
+  ccView='form';
+  renderCovered();
+}
+function ccOpenSaved(id){
+  if(!id)return;
+  if(ccDirty&&!ccSave({silent:true,skipRender:true})){ccView='form';renderCovered();return;}
+  ccProjectId=id;
+  ccDirty=false;
+  ccKeepForm=false;
+  ccView='form';
+  renderCovered();
+}
 function renderCovered(){
+  const listView=e$('cc-list-view');
+  const formView=e$('cc-form-view');
+  const showForm=ccView==='form';
+  if(listView)listView.style.display=showForm?'none':'';
+  if(formView)formView.style.display=showForm?'':'none';
+  ccRenderList();
+  if(!showForm)return;
   const projects=activeRows(D.projects);
   const filters=e$('cc-proj-filters');
   const form=e$('cc-form');
@@ -12096,7 +12170,11 @@ function ccSave(opts){
   if(!opts.skipRender)renderAll();
   return true;
 }
-function saveCovered(){ccSave({});}
+function saveCovered(){
+  if(!ccSave({skipRender:true}))return;
+  ccView='list';
+  renderAll();
+}
 function ccPdfFile(name){
   const base='Completion-Handover-'+(String(name||'Project').replace(/[^\w\-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'')||'Project');
   return base+'-'+today()+'.pdf';
@@ -13502,7 +13580,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v115';
+const APP_VERSION='2026-12-08-v116';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
