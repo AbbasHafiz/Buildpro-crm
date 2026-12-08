@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v118">
+<meta name="app-version" content="2026-12-08-v119">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -740,7 +740,11 @@ select option{background:var(--s2);}
     <!-- COVERED CALCULATOR -->
     <div class="pg" id="pg-covered">
       <div id="cc-list-view">
-        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:10px;font-size:var(--fs-xs);color:var(--mut)">Saved calculators for each project. Tap a row to open it. Tap + to add another for the current project.</div>
+        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:10px;font-size:var(--fs-xs);color:var(--mut)">Saved calculators for each project. Tap a row to open it. Tap + to add another for the current project. Archive sets a calculator aside until you restore it.</div>
+        <div class="ftabs" id="cc-list-tabs">
+          <div class="ftab on" id="cc-tab-saved" onclick="ccShowList('saved')">Saved</div>
+          <div class="ftab" id="cc-tab-archive" onclick="ccShowList('archive')">Archive</div>
+        </div>
         <div class="card-list" id="cc-list"></div>
       </div>
       <div id="cc-form-view" style="display:none">
@@ -11744,6 +11748,7 @@ let ccDirty=false;
 let ccHydrating=false;
 let ccKeepForm=false;
 let ccView='list';
+let ccListMode='saved';
 function ccNum(raw){
   if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
   if(raw==null)return null;
@@ -12054,33 +12059,89 @@ function ccOnInput(){
   ccKeepForm=true;
   ccPreview();
 }
-function ccSavedRows(){
+function ccCoveredProjects(){
   return activeRows(D.projects).filter(p=>p.covered&&typeof p.covered==='object');
+}
+function ccSavedRows(){
+  return ccCoveredProjects().filter(p=>!p.coveredArchived);
+}
+function ccArchivedRows(){
+  return ccCoveredProjects().filter(p=>!!p.coveredArchived);
+}
+function ccShowList(mode){
+  ccListMode=mode==='archive'?'archive':'saved';
+  ccRenderList();
+}
+function ccStopRow(ev){
+  if(ev){ev.stopPropagation();ev.preventDefault();}
+}
+function ccArchiveSaved(id,ev){
+  ccStopRow(ev);
+  const proj=projectById(id);
+  if(!proj||!proj.covered)return;
+  ups('projects',{id:proj.id,coveredArchived:true});
+  renderAll();
+  toast('Moved to Archive');
+}
+function ccRestoreSaved(id,ev){
+  ccStopRow(ev);
+  const proj=projectById(id);
+  if(!proj||!proj.covered)return;
+  ups('projects',{id:proj.id,coveredArchived:false});
+  renderAll();
+  toast('Restored to the list');
+}
+function ccDeleteSaved(id,ev){
+  ccStopRow(ev);
+  const proj=projectById(id);
+  if(!proj||!proj.covered)return;
+  const name=proj.name||'this project';
+  if(!confirm('Delete the saved covered calculator for '+name+'? The project itself stays.'))return;
+  delete proj.covered;
+  delete proj.coveredArchived;
+  proj.updatedAt=new Date().toISOString();
+  sched();
+  renderAll();
+  toast('Covered calculator deleted');
 }
 function ccRenderList(){
   const el=e$('cc-list');
   if(!el)return;
+  const savedTab=e$('cc-tab-saved'),archTab=e$('cc-tab-archive');
+  if(savedTab)savedTab.classList.toggle('on',ccListMode!=='archive');
+  if(archTab)archTab.classList.toggle('on',ccListMode==='archive');
   const projects=activeRows(D.projects);
   if(!projects.length){
     el.innerHTML='<div class="empty"><div class="empty-i">📐</div><div class="empty-t">Add a project first.<br>The covered calculator belongs to that project.</div></div>';
     return;
   }
-  const rows=ccSavedRows();
+  const archived=ccListMode==='archive';
+  const rows=archived?ccArchivedRows():ccSavedRows();
   if(!rows.length){
-    el.innerHTML='<div class="empty"><div class="empty-i">📐</div><div class="empty-t">No saved calculators yet.<br>Tap + to add one for the current project.</div></div>';
+    el.innerHTML=archived
+      ?'<div class="empty"><div class="empty-i">📦</div><div class="empty-t">No archived calculators.<br>Archive one from the saved list.</div></div>'
+      :'<div class="empty"><div class="empty-i">📐</div><div class="empty-t">No saved calculators yet.<br>Tap + to add one for the current project.</div></div>';
     return;
   }
   el.innerHTML=rows.map(p=>{
     const calc=ccCompute(p.covered||{});
     const showRem=calc.discountApplied>0||calc.received>0;
-    return `<div class="card" style="cursor:pointer" onclick="ccOpenSaved('${jsq(p.id)}')">
+    const id=jsq(p.id);
+    const move=archived
+      ?`<button type="button" class="ca blu" onclick="ccRestoreSaved('${id}',event)">Restore</button>`
+      :`<button type="button" class="ca arch" onclick="ccArchiveSaved('${id}',event)">Archive</button>`;
+    return `<div class="card" style="cursor:pointer" onclick="ccOpenSaved('${id}')">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
         <div style="min-width:0;flex:1">
           <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
-          <div class="card-sub">Tap to open</div>
+          <div class="card-sub">${archived?'Archived':'Tap to open'}</div>
         </div>
         <div style="text-align:right;flex-shrink:0">
-          <button type="button" class="ca" style="margin-bottom:6px" onclick="ccPdfSaved('${jsq(p.id)}',event)">⬇ PDF</button>
+          <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:6px">
+            <button type="button" class="ca" onclick="ccPdfSaved('${id}',event)">⬇ PDF</button>
+            ${move}
+            <button type="button" class="ca red" onclick="ccDeleteSaved('${id}',event)">Delete</button>
+          </div>
           <div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-md);color:var(--gold)">PKR ${fmt(calc.moneyTotal)}</div>
           <div style="font-size:10px;color:var(--mut);margin-top:2px">Total</div>
           ${showRem?`<div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);margin-top:8px">PKR ${fmt(calc.remaining)}</div><div style="font-size:10px;color:var(--mut);margin-top:2px">Remaining</div>`:''}
@@ -13604,7 +13665,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v118';
+const APP_VERSION='2026-12-08-v119';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
