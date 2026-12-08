@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-11-23-v109">
+<meta name="app-version" content="2026-12-08-v110">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -737,6 +737,128 @@ select option{background:var(--s2);}
       <div id="list-dehari"></div>
     </div>
 
+    <!-- COVERED CALCULATOR -->
+    <div class="pg" id="pg-covered">
+      <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:10px;font-size:var(--fs-xs);color:var(--mut)">At project completion, enter the covered areas and walls to hand to the client. A blank section stays off the totals and the PDF. Lengths are in feet. Areas are square feet (length × width).</div>
+      <div class="ftabs" id="cc-proj-filters"></div>
+      <div id="cc-empty" style="display:none"></div>
+      <div id="cc-form">
+        <div class="sec"><div class="sec-t">Covered areas</div></div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Mumty covered area</div>
+          <div class="f2">
+            <div class="fg"><label>Length (ft)</label><input type="number" id="cc-a-mumty-l" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Width (ft)</label><input type="number" id="cc-a-mumty-w" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-a-mumty-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Top floor shade-to-shade</div>
+          <div class="f2">
+            <div class="fg"><label>Length (ft)</label><input type="number" id="cc-a-top-l" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Width (ft)</label><input type="number" id="cc-a-top-w" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-a-top-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">1st floor covered area</div>
+          <div class="f2">
+            <div class="fg"><label>Length (ft)</label><input type="number" id="cc-a-first-l" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Width (ft)</label><input type="number" id="cc-a-first-w" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-a-first-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Porch area</div>
+          <div class="f2">
+            <div class="fg"><label>Length (ft)</label><input type="number" id="cc-a-porch-l" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Width (ft)</label><input type="number" id="cc-a-porch-w" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+          </div>
+          <div class="fg"><label>Porch rate (PKR per sft)</label><input type="number" id="cc-a-porch-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          <div id="cc-a-porch-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+
+        <div class="sec"><div class="sec-t">Parapet walls</div></div>
+        <div style="font-size:var(--fs-xs);color:var(--mut);margin:-4px 0 10px">Each wall is optional. Wall area = (left + right + front + back) × height. Amount = wall area × rate. If every length is blank, that wall is left off.</div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Top floor parapet</div>
+          <div class="f2">
+            <div class="fg"><label>Left length (ft)</label><input type="number" id="cc-w-top-left" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Right length (ft)</label><input type="number" id="cc-w-top-right" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Front length (ft)</label><input type="number" id="cc-w-top-front" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Back length (ft)</label><input type="number" id="cc-w-top-back" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Height (ft)</label><input type="number" id="cc-w-top-height" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-w-top-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-w-top-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">1st floor parapet</div>
+          <div class="f2">
+            <div class="fg"><label>Left length (ft)</label><input type="number" id="cc-w-first-left" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Right length (ft)</label><input type="number" id="cc-w-first-right" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Front length (ft)</label><input type="number" id="cc-w-first-front" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Back length (ft)</label><input type="number" id="cc-w-first-back" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Height (ft)</label><input type="number" id="cc-w-first-height" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-w-first-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-w-first-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Mumty parapet</div>
+          <div class="f2">
+            <div class="fg"><label>Left length (ft)</label><input type="number" id="cc-w-mumty-left" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Right length (ft)</label><input type="number" id="cc-w-mumty-right" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Front length (ft)</label><input type="number" id="cc-w-mumty-front" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Back length (ft)</label><input type="number" id="cc-w-mumty-back" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Height (ft)</label><input type="number" id="cc-w-mumty-height" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-w-mumty-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-w-mumty-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Porch parapet</div>
+          <div class="f2">
+            <div class="fg"><label>Left length (ft)</label><input type="number" id="cc-w-porch-left" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Right length (ft)</label><input type="number" id="cc-w-porch-right" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Front length (ft)</label><input type="number" id="cc-w-porch-front" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Back length (ft)</label><input type="number" id="cc-w-porch-back" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Height (ft)</label><input type="number" id="cc-w-porch-height" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-w-porch-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-w-porch-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+
+        <div class="sec"><div class="sec-t">Boundary wall</div></div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="fl" style="margin-bottom:10px">Boundary wall</div>
+          <div class="f2">
+            <div class="fg"><label>Left length (ft)</label><input type="number" id="cc-b-left" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Right length (ft)</label><input type="number" id="cc-b-right" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Front length (ft)</label><input type="number" id="cc-b-front" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Back length (ft)</label><input type="number" id="cc-b-back" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Height (ft)</label><input type="number" id="cc-b-height" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-b-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-b-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
+        </div>
+
+        <div class="sec"><div class="sec-t">Bill</div></div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="f2">
+            <div class="fg"><label>Discount (PKR)</label><input type="number" id="cc-discount" step="any" inputmode="decimal" placeholder="Blank or 0 = no discount" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Amount received (PKR)</label><input type="number" id="cc-received" step="any" inputmode="decimal" placeholder="Blank = 0" oninput="ccOnInput()"></div>
+          </div>
+          <div id="cc-discount-err" style="display:none;font-size:var(--fs-xs);color:var(--red);font-weight:600;margin-top:4px"></div>
+        </div>
+        <div class="card" id="cc-summary" style="margin-bottom:12px"></div>
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <button type="button" class="btn btn-grey" style="flex:1" onclick="pdfCovered()">⬇ Handover PDF</button>
+          <button type="button" class="btn btn-gold" onclick="saveCovered()">💾 Save</button>
+        </div>
+      </div>
+    </div>
+
     <!-- EXPENSES / COST -->
     <div class="pg" id="pg-exp">
       <!-- Main tab switcher: Contractor vs Owner (kept fully separate) -->
@@ -979,6 +1101,10 @@ select option{background:var(--s2);}
     <div class="bi" onclick="goPage('dehari',this,'Dehari')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       Dehari
+    </div>
+    <div class="bi" onclick="goPage('covered',this,'Covered Calculator')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+      Covered
     </div>
     <div class="bi" onclick="goPage('exp',this,'Expenses & Budget')">
       <span class="bi-dot" id="bd-exp"></span>
@@ -3428,8 +3554,8 @@ function goPage(p,el,title){
   if(p==='profile'){refreshProfileUI();fProfile(profileTab==='backend'?'backend':'company');}
   else renderPage(p);
 }
-function renderPage(p){if(p==='admin'){syncPrivilegedUI();return;}if(p==='dash')renderDash();else if(p==='proj')renderProj();else if(p==='inv')renderInv();else if(p==='est')renderEst();else if(p==='pay')renderPay();else if(p==='sub')renderSub();else if(p==='agr')renderAgr();else if(p==='cli')renderCli();else if(p==='archive')renderArchive();else if(p==='tasks'){if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs')renderWorkOrders();else renderTasks();}else if(p==='exp')renderExp();else if(p==='dehari')renderDehari();else if(p==='ledger')renderLedger();}
-function renderAll(){renderDash();renderProj();renderInv();renderEst();renderPay();renderSub();renderAgr();renderCli();renderTasks();renderWorkOrders();renderExp();renderDehari();renderLedger();renderArchive();updateDots();syncPrivilegedUI();if(typeof paintTaskReminderBanner==='function')paintTaskReminderBanner();}
+function renderPage(p){if(p==='admin'){syncPrivilegedUI();return;}if(p==='dash')renderDash();else if(p==='proj')renderProj();else if(p==='inv')renderInv();else if(p==='est')renderEst();else if(p==='pay')renderPay();else if(p==='sub')renderSub();else if(p==='agr')renderAgr();else if(p==='cli')renderCli();else if(p==='archive')renderArchive();else if(p==='tasks'){if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs')renderWorkOrders();else renderTasks();}else if(p==='exp')renderExp();else if(p==='dehari')renderDehari();else if(p==='covered')renderCovered();else if(p==='ledger')renderLedger();}
+function renderAll(){renderDash();renderProj();renderInv();renderEst();renderPay();renderSub();renderAgr();renderCli();renderTasks();renderWorkOrders();renderExp();renderDehari();renderCovered();renderLedger();renderArchive();updateDots();syncPrivilegedUI();if(typeof paintTaskReminderBanner==='function')paintTaskReminderBanner();}
 
 // ════ ARCHIVE (soft-hide; not tombstones) ════
 const ARCHIVE_STORES=['projects','clients','agreements','subcons','expenses','invoices','estimates','tasks','workorders','personals','cpays','subpays','stock','dehari','dehariAdv'];
@@ -11571,6 +11697,354 @@ async function pdfDehari(pid){
   else built.forEach(b=>savePdf(b.doc,b.file));
   toast(built.length===1?'Dehari PDF ✓':built.length+' project PDFs ✓');
 }
+// ════ COVERED CALCULATOR ════
+// Lengths are feet. Covered area (sft) = length × width. A covered section is used only when both sides are filled.
+// Parapet and boundary: wall area = (left + right + front + back) × height, amount = wall area × rate.
+// A wall is omitted when every length is blank. Money total = porch amount + filled parapet amounts + boundary amount.
+// Discount blank or zero is no discount and is hidden. Amount received blank counts as zero.
+// Remaining = (money total − discount) − amount received. Discount cannot exceed the money total.
+let ccProjectId='';
+let ccDirty=false;
+let ccHydrating=false;
+function ccNum(raw){
+  if(raw==null)return null;
+  const s=String(raw).trim();
+  if(!s)return null;
+  const n=Number(s);
+  return Number.isFinite(n)?n:null;
+}
+function ccFmtQty(n){
+  if(n==null||!Number.isFinite(Number(n)))return '—';
+  const x=Math.round(Number(n)*100)/100;
+  return x.toLocaleString('en-PK',{minimumFractionDigits:0,maximumFractionDigits:2});
+}
+function ccRaw(id){
+  const el=e$(id);
+  if(!el)return '';
+  return String(el.value==null?'':el.value).trim();
+}
+function ccReadWall(prefix){
+  return {
+    left:ccRaw(prefix+'-left'),
+    right:ccRaw(prefix+'-right'),
+    front:ccRaw(prefix+'-front'),
+    back:ccRaw(prefix+'-back'),
+    height:ccRaw(prefix+'-height'),
+    rate:ccRaw(prefix+'-rate')
+  };
+}
+function ccFillWall(prefix,src){
+  const w=src||{};
+  ['left','right','front','back','height','rate'].forEach(k=>sv(prefix+'-'+k,w[k]??''));
+}
+function ccReadForm(){
+  return {
+    mumty:{l:ccRaw('cc-a-mumty-l'),w:ccRaw('cc-a-mumty-w')},
+    top:{l:ccRaw('cc-a-top-l'),w:ccRaw('cc-a-top-w')},
+    first:{l:ccRaw('cc-a-first-l'),w:ccRaw('cc-a-first-w')},
+    porch:{l:ccRaw('cc-a-porch-l'),w:ccRaw('cc-a-porch-w'),rate:ccRaw('cc-a-porch-rate')},
+    parapetTop:ccReadWall('cc-w-top'),
+    parapetFirst:ccReadWall('cc-w-first'),
+    parapetMumty:ccReadWall('cc-w-mumty'),
+    parapetPorch:ccReadWall('cc-w-porch'),
+    boundary:ccReadWall('cc-b'),
+    discount:ccRaw('cc-discount'),
+    received:ccRaw('cc-received')
+  };
+}
+function ccRect(lRaw,wRaw){
+  const l=ccNum(lRaw),w=ccNum(wRaw);
+  if(l==null||w==null)return null;
+  return {l,w,area:l*w};
+}
+function ccWall(raw,label,key){
+  raw=raw||{};
+  const left=ccNum(raw.left),right=ccNum(raw.right),front=ccNum(raw.front),back=ccNum(raw.back);
+  if(left==null&&right==null&&front==null&&back==null)return null;
+  const perim=(left||0)+(right||0)+(front||0)+(back||0);
+  const height=ccNum(raw.height);
+  const rate=ccNum(raw.rate);
+  const area=height==null?null:perim*height;
+  const amount=(area==null||rate==null)?null:area*rate;
+  return {key,label,left,right,front,back,perim,height,rate,area,amount};
+}
+function ccCompute(data){
+  data=data||{};
+  const areaDefs=[
+    {key:'mumty',label:'Mumty covered area'},
+    {key:'top',label:'Top floor shade-to-shade'},
+    {key:'first',label:'1st floor covered area'},
+    {key:'porch',label:'Porch area'}
+  ];
+  const areas=[];
+  areaDefs.forEach(def=>{
+    const rect=ccRect((data[def.key]||{}).l,(data[def.key]||{}).w);
+    if(rect)areas.push({key:def.key,label:def.label,l:rect.l,w:rect.w,area:rect.area});
+  });
+  const totalArea=areas.length?areas.reduce((s,a)=>s+a.area,0):null;
+  const porchRect=areas.find(a=>a.key==='porch')||null;
+  const porchRate=ccNum((data.porch||{}).rate);
+  const porchAmount=(porchRect&&porchRate!=null)?porchRect.area*porchRate:null;
+  const walls=[
+    ccWall(data.parapetTop,'Top floor parapet','top'),
+    ccWall(data.parapetFirst,'1st floor parapet','first'),
+    ccWall(data.parapetMumty,'Mumty parapet','mumty'),
+    ccWall(data.parapetPorch,'Porch parapet','porch')
+  ].filter(Boolean);
+  const boundary=ccWall(data.boundary,'Boundary wall','boundary');
+  let moneyTotal=0;
+  if(porchAmount!=null)moneyTotal+=porchAmount;
+  walls.forEach(w=>{if(w.amount!=null)moneyTotal+=w.amount;});
+  if(boundary&&boundary.amount!=null)moneyTotal+=boundary.amount;
+  const discountRaw=ccNum(data.discount);
+  const receivedRaw=ccNum(data.received);
+  let discountError='';
+  if(discountRaw!=null&&discountRaw<0)discountError='Enter a discount of zero or more.';
+  else if(discountRaw!=null&&discountRaw>moneyTotal)discountError='Discount cannot be more than the total (PKR '+fmt(moneyTotal)+').';
+  const receivedError=(receivedRaw!=null&&receivedRaw<0)?'Amount received cannot be less than zero.':'';
+  const discountApplied=(discountRaw!=null&&discountRaw>0)?discountRaw:0;
+  const received=receivedRaw==null?0:receivedRaw;
+  const remaining=(moneyTotal-discountApplied)-received;
+  const hasAny=areas.length>0||walls.length>0||!!boundary||porchAmount!=null||discountApplied>0||(receivedRaw!=null&&receivedRaw>0);
+  return {areas,totalArea,porchAmount,walls,boundary,moneyTotal,discountRaw,discountApplied,received,receivedRaw,remaining,discountError,receivedError,hasAny};
+}
+function ccFill(proj){
+  const c=(proj&&proj.covered)||{};
+  ccHydrating=true;
+  sv('cc-a-mumty-l',(c.mumty||{}).l??'');sv('cc-a-mumty-w',(c.mumty||{}).w??'');
+  sv('cc-a-top-l',(c.top||{}).l??'');sv('cc-a-top-w',(c.top||{}).w??'');
+  sv('cc-a-first-l',(c.first||{}).l??'');sv('cc-a-first-w',(c.first||{}).w??'');
+  sv('cc-a-porch-l',(c.porch||{}).l??'');sv('cc-a-porch-w',(c.porch||{}).w??'');sv('cc-a-porch-rate',(c.porch||{}).rate??'');
+  ccFillWall('cc-w-top',c.parapetTop);
+  ccFillWall('cc-w-first',c.parapetFirst);
+  ccFillWall('cc-w-mumty',c.parapetMumty);
+  ccFillWall('cc-w-porch',c.parapetPorch);
+  ccFillWall('cc-b',c.boundary);
+  sv('cc-discount',c.discount??'');
+  sv('cc-received',c.received??'');
+  ccHydrating=false;
+}
+function ccSetOut(id,text){
+  const el=e$(id);if(!el)return;
+  el.textContent=text||'';
+}
+function ccWallBits(w){
+  if(!w)return '';
+  const bits=[];
+  if(w.area!=null)bits.push(ccFmtQty(w.area)+' sft');
+  if(w.amount!=null)bits.push('PKR '+fmt(w.amount));
+  if(!bits.length)bits.push('Lengths entered');
+  return bits.join(' · ');
+}
+function ccPreview(){
+  const calc=ccCompute(ccReadForm());
+  const areaOut={mumty:'',top:'',first:'',porch:''};
+  calc.areas.forEach(a=>{areaOut[a.key]=ccFmtQty(a.area)+' sft';});
+  if(calc.porchAmount!=null)areaOut.porch=(areaOut.porch?areaOut.porch+' · ':'')+'PKR '+fmt(calc.porchAmount);
+  ccSetOut('cc-a-mumty-out',areaOut.mumty);
+  ccSetOut('cc-a-top-out',areaOut.top);
+  ccSetOut('cc-a-first-out',areaOut.first);
+  ccSetOut('cc-a-porch-out',areaOut.porch);
+  const byKey={};
+  calc.walls.forEach(w=>{byKey[w.key]=w;});
+  ccSetOut('cc-w-top-out',ccWallBits(byKey.top));
+  ccSetOut('cc-w-first-out',ccWallBits(byKey.first));
+  ccSetOut('cc-w-mumty-out',ccWallBits(byKey.mumty));
+  ccSetOut('cc-w-porch-out',ccWallBits(byKey.porch));
+  ccSetOut('cc-b-out',ccWallBits(calc.boundary));
+  const err=e$('cc-discount-err');
+  if(err){
+    const msg=calc.discountError||calc.receivedError||'';
+    err.style.display=msg?'block':'none';
+    err.textContent=msg;
+  }
+  const box=e$('cc-summary');
+  if(!box)return calc;
+  const row=(label,value,gold)=>`<div class="prow"><span class="prow-lbl">${htmlEsc(label)}</span><span class="prow-val"${gold?' style="color:var(--gold);font-weight:700"':''}>${htmlEsc(value)}</span></div>`;
+  if(!calc.hasAny){
+    box.innerHTML='<div style="font-size:var(--fs-sm);color:var(--mut)">Nothing entered yet. Blank sections stay off the totals and the PDF.</div>';
+    return calc;
+  }
+  let html='';
+  calc.areas.forEach(a=>{html+=row(a.label,ccFmtQty(a.area)+' sft');});
+  if(calc.totalArea!=null)html+=row('Total covered area',ccFmtQty(calc.totalArea)+' sft',true);
+  if(calc.porchAmount!=null)html+=row('Porch amount','PKR '+fmt(calc.porchAmount));
+  calc.walls.forEach(w=>{html+=row(w.label,ccWallBits(w));});
+  if(calc.boundary)html+=row(calc.boundary.label,ccWallBits(calc.boundary));
+  html+=row('Money total','PKR '+fmt(calc.moneyTotal),true);
+  if(calc.discountApplied>0)html+=row('Discount','PKR '+fmt(calc.discountApplied));
+  html+=row('Amount received','PKR '+fmt(calc.received));
+  html+=row('Remaining','PKR '+fmt(calc.remaining),true);
+  box.innerHTML=html;
+  return calc;
+}
+function ccOnInput(){
+  if(ccHydrating)return;
+  ccDirty=true;
+  ccPreview();
+}
+function renderCovered(){
+  const projects=activeRows(D.projects);
+  const filters=e$('cc-proj-filters');
+  const form=e$('cc-form');
+  const empty=e$('cc-empty');
+  if(!projects.length){
+    ccProjectId='';
+    if(filters)filters.innerHTML='';
+    if(form)form.style.display='none';
+    if(empty){
+      empty.style.display='block';
+      empty.innerHTML='<div class="empty"><div class="empty-i">📐</div><div class="empty-t">Add a project first.<br>The covered calculator belongs to that project.</div></div>';
+    }
+    return;
+  }
+  if(empty)empty.style.display='none';
+  if(form)form.style.display='';
+  if(!projects.some(p=>p.id===ccProjectId)){
+    ccProjectId=projects[0].id;
+    ccDirty=false;
+  }
+  if(filters){
+    filters.innerHTML=projects.map(p=>`<div class="ftab${p.id===ccProjectId?' on':''}" onclick="ccPick('${jsq(p.id)}')">${htmlEsc(p.name||'Project')}</div>`).join('');
+  }
+  if(!ccDirty)ccFill(projectById(ccProjectId));
+  ccPreview();
+}
+function ccPick(id){
+  if(!id||id===ccProjectId)return;
+  if(ccDirty&&!ccSave({silent:true,skipRender:true}))return;
+  ccProjectId=id;
+  ccDirty=false;
+  renderCovered();
+}
+function goCovered(pid){
+  if(pid&&pid!==ccProjectId){
+    if(ccDirty&&!ccSave({silent:true,skipRender:true}))return;
+    ccProjectId=pid;
+    ccDirty=false;
+  }else if(pid) ccProjectId=pid;
+  const bi=[...document.querySelectorAll('.bnav .bi')].find(el=>/goPage\('covered'/.test(el.getAttribute('onclick')||''));
+  goPage('covered',bi||null,'Covered Calculator');
+}
+function ccSave(opts){
+  opts=opts||{};
+  const proj=projectById(ccProjectId);
+  if(!proj){toast('Select a project','err');return false;}
+  const data=ccReadForm();
+  const calc=ccCompute(data);
+  if(calc.discountError){toast(calc.discountError,'err');return false;}
+  if(calc.receivedError){toast(calc.receivedError,'err');return false;}
+  ups('projects',{id:proj.id,covered:data});
+  ccDirty=false;
+  if(!opts.silent)toast('Covered calculator saved ✓');
+  if(!opts.skipRender)renderAll();
+  return true;
+}
+function saveCovered(){ccSave({});}
+function ccPdfFile(name){
+  const base='Completion-Handover-'+(String(name||'Project').replace(/[^\w\-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'')||'Project');
+  return base+'-'+today()+'.pdf';
+}
+function ccPdfWall(doc,y,wall){
+  y=drawAgrPdfHead(doc,wall.label,y);
+  const rows=[];
+  const side=(label,v)=>{if(v!=null)rows.push([label,ccFmtQty(v)+' ft']);};
+  side('Left length',wall.left);
+  side('Right length',wall.right);
+  side('Front length',wall.front);
+  side('Back length',wall.back);
+  if(wall.height!=null)rows.push(['Height',ccFmtQty(wall.height)+' ft']);
+  if(wall.area!=null)rows.push(['Wall area',ccFmtQty(wall.area)+' sq ft']);
+  if(wall.rate!=null)rows.push(['Rate','PKR '+fmt(wall.rate)]);
+  if(wall.amount!=null)rows.push(['Amount','PKR '+fmt(wall.amount)]);
+  doc.autoTable({
+    startY:y,
+    body:rows.length?rows:[['—','—']],
+    styles:{fontSize:9,cellPadding:2.4,textColor:[30,30,30]},
+    columnStyles:{1:{halign:'right',fontStyle:'bold'}},
+    rowPageBreak:'avoid',
+    margin:{left:14,right:14,bottom:18}
+  });
+  return (doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+8;
+}
+function ccPdfDoc(proj,calc){
+  const doc=bPDF();
+  try{doc.setProperties({title:'Project Completion Handover'+(proj&&proj.name?' — '+proj.name:'')});}catch(e){}
+  const cli=proj&&proj.clientId?(D.clients||[]).find(x=>x.id===proj.clientId):null;
+  let y=drawHeader(doc,'HANDOVER',(proj&&proj.name)||'Project',today(),'','');
+  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(30,30,30);
+  doc.text('Project Completion Handover',14,y);
+  y+=6;
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(90,90,90);
+  doc.text('For the client at project completion',14,y);
+  y+=8;
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
+  const nameLines=doc.splitTextToSize((proj&&proj.name)||'Project',182);
+  doc.text(nameLines,14,y);
+  y+=nameLines.length*5+1;
+  if(cli&&cli.name){
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(80,80,80);
+    doc.text('Client: '+cli.name,14,y);
+    y+=6;
+  }
+  y+=2;
+  if(calc.areas.length){
+    y=drawAgrPdfHead(doc,'Covered areas',y);
+    doc.autoTable({
+      startY:y,
+      head:[['Area','Length (ft)','Width (ft)','Square feet']],
+      body:calc.areas.map(a=>[a.label,ccFmtQty(a.l),ccFmtQty(a.w),ccFmtQty(a.area)+' sq ft']),
+      foot:[['Total covered area','','',ccFmtQty(calc.totalArea)+' sq ft']],
+      styles:{fontSize:9,cellPadding:2.5,textColor:[30,30,30]},
+      headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:8},
+      footStyles:{fillColor:[255,248,230],textColor:[30,30,30],fontStyle:'bold'},
+      columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'}},
+      rowPageBreak:'avoid',
+      showFoot:'lastPage',
+      margin:{left:14,right:14,bottom:18}
+    });
+    y=(doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+8;
+  }
+  if(calc.porchAmount!=null){
+    if(y>262){doc.addPage();y=20;}
+    doc.setFillColor(248,246,242);doc.rect(14,y,182,12,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(30,30,30);
+    doc.text('Porch amount',16,y+8);
+    doc.text('PKR '+fmt(calc.porchAmount),192,y+8,{align:'right'});
+    y+=18;
+  }
+  calc.walls.forEach(w=>{y=ccPdfWall(doc,y,w);});
+  if(calc.boundary)y=ccPdfWall(doc,y,calc.boundary);
+  const moneyBody=[['Money total','PKR '+fmt(calc.moneyTotal)]];
+  if(calc.discountApplied>0)moneyBody.push(['Discount','PKR '+fmt(calc.discountApplied)]);
+  moneyBody.push(['Amount received','PKR '+fmt(calc.received)]);
+  if(y>250){doc.addPage();y=20;}
+  doc.autoTable({
+    startY:y,
+    body:moneyBody,
+    foot:[['Remaining','PKR '+fmt(calc.remaining)]],
+    styles:{fontSize:10,cellPadding:3,textColor:[30,30,30]},
+    footStyles:pdfFootStyles('gold'),
+    columnStyles:{1:{halign:'right',fontStyle:'bold'}},
+    rowPageBreak:'avoid',
+    showFoot:'lastPage',
+    margin:{left:14,right:14,bottom:18}
+  });
+  drawBankFooter(doc);
+  return doc;
+}
+async function pdfCovered(){
+  const proj=projectById(ccProjectId);
+  if(!proj){toast('Select a project','info');return;}
+  const calc=ccCompute(ccReadForm());
+  if(!calc.hasAny){toast('Nothing to include on the handover','info');return;}
+  if(!ccSave({silent:true}))return;
+  await prepareCompanyLogo();
+  const doc=ccPdfDoc(proj,ccCompute(ccReadForm()));
+  await savePdf(doc,ccPdfFile(proj.name));
+  toast('Handover PDF ✓');
+}
+
 function renderProj(){
   const el=e$('list-proj');if(!el)return;
   let rows=projFilter==='all'?activeRows(D.projects):activeRows(D.projects).filter(r=>r.phase===projFilter);
@@ -11686,6 +12160,7 @@ function renderProj(){
       </div>`:''}
       <div class="card-acts">
         <button class="ca" style="color:var(--gold);border-color:rgba(232,184,75,.35);background:rgba(232,184,75,.08)" onclick="goDehari('${jsq(p.id)}')">Dehari</button>
+        <button class="ca" style="color:var(--gold);border-color:rgba(232,184,75,.35);background:rgba(232,184,75,.08)" onclick="goCovered('${jsq(p.id)}')">Covered</button>
         <button class="ca" style="color:var(--gold);border-color:rgba(232,184,75,.35);background:rgba(232,184,75,.08)" onclick="openProjCheck('${jsq(p.id)}')">☑ Checklist</button>
         ${showStock?`<button class="ca" style="color:var(--ora);border-color:rgba(201,123,58,.4);background:rgba(201,123,58,.1)" onclick="openProjStock('${jsq(p.id)}')">📦 Stock</button>`:''}
         <button class="ca blu" onclick="eP('${jsq(p.id)}')">✏️ Edit</button>
@@ -12765,7 +13240,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-11-23-v109';
+const APP_VERSION='2026-12-08-v110';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
