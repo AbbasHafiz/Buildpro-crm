@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v112">
+<meta name="app-version" content="2026-12-08-v113">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -848,7 +848,7 @@ select option{background:var(--s2);}
         </div>
 
         <div class="sec"><div class="sec-t">Custom lines</div></div>
-        <div style="font-size:var(--fs-xs);color:var(--mut);margin:-4px 0 10px">Water tank and each extra line are length × width × depth, then that quantity × the line’s own rate. If length, width, or depth is blank, that line stays off. A rate of zero still shows the quantity and PKR 0.</div>
+        <div style="font-size:var(--fs-xs);color:var(--mut);margin:-4px 0 10px">The water tank is length × width × depth × its rate. An extra line can be a name and a price, or length × width × depth × its rate. A blank line stays off. A name-and-price line with no price stays off.</div>
         <div class="card" style="margin-bottom:12px">
           <div class="fl" style="margin-bottom:10px">Water tank</div>
           <div class="f2">
@@ -11725,8 +11725,10 @@ async function pdfDehari(pid){
 // 4. Net = money total − discount. Discount cannot exceed the money total.
 // 5. Remaining = net − amount received.
 // A blank or non-numeric entry is ignored. A blank is never treated as 1. Decimals are allowed.
-// Water tank and extra lines use length × width × depth × that line’s rate. A blank name is shown as Custom.
-// A missing length, width, or depth omits that custom line. Rate 0 still shows the quantity and PKR 0.
+// Water tank is always length × width × depth × its rate.
+// An extra line is either a name and a price (the price is the amount, with no size multiply) or length × width × depth × its rate.
+// A blank name is shown as Custom. A missing length, width, or depth omits a size line. A blank price omits a name-and-price line.
+// Rate 0 still shows the quantity and PKR 0.
 let ccProjectId='';
 let ccDirty=false;
 let ccHydrating=false;
@@ -11765,7 +11767,9 @@ function ccFillWall(prefix,src){
 function ccReadCustomLines(){
   return [...document.querySelectorAll('#cc-custom-list [data-cc-line]')].map(card=>{
     const g=k=>{const el=card.querySelector('[data-k="'+k+'"]');return el?String(el.value==null?'':el.value).trim():'';};
-    return {id:card.getAttribute('data-cc-line')||'',name:g('name'),l:g('l'),w:g('w'),d:g('d'),rate:g('rate')};
+    const modeEl=card.querySelector('[data-k="mode"]');
+    const mode=modeEl&&modeEl.value==='amount'?'amount':'size';
+    return {id:card.getAttribute('data-cc-line')||'',name:g('name'),mode,price:g('price'),l:g('l'),w:g('w'),d:g('d'),rate:g('rate')};
   });
 }
 function ccReadForm(){
@@ -11812,7 +11816,19 @@ function ccVolume(raw,label){
   const rate=ccNum(raw.rate);
   const qty=l*w*d;
   const name=String(raw.name||'').trim();
-  return {id:raw.id||'',label:label||name||'Custom',l,w,d,rate,qty,amount:ccPrice(qty,rate)};
+  return {id:raw.id||'',mode:'size',label:label||name||'Custom',l,w,d,rate,qty,amount:ccPrice(qty,rate)};
+}
+function ccAmountOnly(raw){
+  raw=raw||{};
+  const price=ccNum(raw.price);
+  if(price==null)return null;
+  const name=String(raw.name||'').trim();
+  return {id:raw.id||'',mode:'amount',label:name||'Custom',price,amount:price};
+}
+function ccCustomLine(raw){
+  raw=raw||{};
+  if(String(raw.mode||'')==='amount')return ccAmountOnly(raw);
+  return ccVolume(raw);
 }
 function ccCompute(data){
   data=data||{};
@@ -11836,7 +11852,7 @@ function ccCompute(data){
   ].filter(Boolean);
   const boundary=ccWall(data.boundary,'Boundary wall','boundary');
   const tank=ccVolume(data.waterTank,'Water tank');
-  const customs=(Array.isArray(data.customLines)?data.customLines:[]).map(line=>ccVolume(line)).filter(Boolean);
+  const customs=(Array.isArray(data.customLines)?data.customLines:[]).map(ccCustomLine).filter(Boolean);
   const rate=ccNum(data.rate);
   const coveredAmount=ccPrice(totalArea,rate);
   let moneyTotal=0;
@@ -11880,6 +11896,7 @@ function ccFill(proj){
 }
 function ccCustomCard(line){
   const id=line.id||('cv_'+uid());
+  const mode=line.mode==='amount'?'amount':'size';
   const field=(key,label,placeholder,numeric)=>`<div class="fg"><label>${label}</label><input ${numeric?'type="number" step="any" inputmode="decimal" ':''}data-k="${key}" value="${htmlEsc(line[key]??'')}" placeholder="${placeholder}" oninput="ccOnInput()"></div>`;
   return `<div class="card" data-cc-line="${htmlEsc(id)}" style="margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
@@ -11887,7 +11904,9 @@ function ccCustomCard(line){
       <button type="button" class="ca" onclick="ccRemoveCustom('${jsq(id)}')">Remove</button>
     </div>
     ${field('name','Name','Custom',false)}
-    <div class="f2">
+    <div class="fg"><label>How to price it</label><select data-k="mode" onchange="ccOnInput()"><option value="amount"${mode==='amount'?' selected':''}>Amount only</option><option value="size"${mode==='size'?' selected':''}>Size × rate</option></select></div>
+    <div data-cc-price style="${mode==='amount'?'':'display:none'}">${field('price','Price (PKR)','PKR',true)}</div>
+    <div class="f2" data-cc-size style="${mode==='size'?'':'display:none'}">
       ${field('l','Length (ft)','ft',true)}
       ${field('w','Width (ft)','ft',true)}
       ${field('d','Depth (ft)','ft',true)}
@@ -11895,6 +11914,15 @@ function ccCustomCard(line){
     </div>
     <div class="cc-custom-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
   </div>`;
+}
+function ccApplyCustomMode(card){
+  if(!card)return;
+  const modeEl=card.querySelector('[data-k="mode"]');
+  const amount=!!(modeEl&&modeEl.value==='amount');
+  const price=card.querySelector('[data-cc-price]');
+  const size=card.querySelector('[data-cc-size]');
+  if(price)price.style.display=amount?'':'none';
+  if(size)size.style.display=amount?'none':'';
 }
 function ccRenderCustom(lines){
   const host=e$('cc-custom-list');
@@ -11904,7 +11932,7 @@ function ccRenderCustom(lines){
 function ccAddCustom(){
   const lines=ccReadCustomLines();
   const id='cv_'+uid();
-  lines.push({id,name:'',l:'',w:'',d:'',rate:''});
+  lines.push({id,name:'',mode:'amount',price:'',l:'',w:'',d:'',rate:''});
   ccRenderCustom(lines);
   ccOnInput();
   const name=document.querySelector('#cc-custom-list [data-cc-line="'+id+'"] [data-k="name"]');
@@ -11926,6 +11954,7 @@ function ccWallBits(w){
 }
 function ccQtyBits(line){
   if(!line)return '';
+  if(line.mode==='amount')return line.amount==null?'':'PKR '+fmt(line.amount);
   const qty=ccFmtQty(line.qty)+' cu ft';
   if(line.amount==null)return qty;
   return qty+' × PKR '+fmt(line.rate)+' = PKR '+fmt(line.amount);
@@ -11950,6 +11979,7 @@ function ccPreview(){
   const customById={};
   calc.customs.forEach(line=>{if(line.id)customById[line.id]=line;});
   document.querySelectorAll('#cc-custom-list [data-cc-line]').forEach(card=>{
+    ccApplyCustomMode(card);
     const out=card.querySelector('.cc-custom-out');
     if(out)out.textContent=ccQtyBits(customById[card.getAttribute('data-cc-line')]);
   });
@@ -12075,14 +12105,16 @@ function ccPdfWall(doc,y,wall){
 }
 function ccPdfVolume(doc,y,line){
   y=drawAgrPdfHead(doc,line.label,y);
-  const rows=[
-    ['Length',ccFmtQty(line.l)+' ft'],
-    ['Width',ccFmtQty(line.w)+' ft'],
-    ['Depth',ccFmtQty(line.d)+' ft'],
-    ['Quantity',ccFmtQty(line.qty)+' cu ft']
-  ];
-  if(line.rate!=null)rows.push(['Rate','PKR '+fmt(line.rate)+' per cu ft']);
-  if(line.amount!=null)rows.push(['Amount','PKR '+fmt(line.amount)]);
+  const rows=line.mode==='amount'
+    ?[['Amount','PKR '+fmt(line.amount)]]
+    :[
+      ['Length',ccFmtQty(line.l)+' ft'],
+      ['Width',ccFmtQty(line.w)+' ft'],
+      ['Depth',ccFmtQty(line.d)+' ft'],
+      ['Quantity',ccFmtQty(line.qty)+' cu ft']
+    ];
+  if(line.mode!=='amount'&&line.rate!=null)rows.push(['Rate','PKR '+fmt(line.rate)+' per cu ft']);
+  if(line.mode!=='amount'&&line.amount!=null)rows.push(['Amount','PKR '+fmt(line.amount)]);
   doc.autoTable({
     startY:y,
     body:rows,
@@ -12232,6 +12264,21 @@ function ccAssertOrder(){
   eq('ignored custom',ignored.customs.length,0);
   eq('ignored wall',ignored.boundary,null);
   eq('ignored money',ignored.moneyTotal,0);
+  const named=ccCompute({
+    waterTank:{l:'10',w:'8',d:'6',rate:'50'},
+    customLines:[
+      {name:'Dreshi',mode:'amount',price:'37000'},
+      {name:'No price',mode:'amount',price:''},
+      {name:'Bad price',mode:'amount',price:'abc'}
+    ]
+  });
+  const dreshi=named.customs[0];
+  eq('dreshi name',dreshi&&dreshi.label,'Dreshi');
+  eq('dreshi amount',dreshi&&dreshi.amount,37000);
+  eq('dreshi is not a volume',dreshi&&dreshi.qty,undefined);
+  eq('blank price omitted',named.customs.length,1);
+  eq('tank with dreshi',named.tank&&named.tank.amount,24000);
+  eq('dreshi plus tank',named.moneyTotal,61000);
   if(fail.length)throw new Error('Covered calculator order check failed: '+fail.join('; '));
 }
 ccAssertOrder();
@@ -13431,7 +13478,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v112';
+const APP_VERSION='2026-12-08-v113';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
