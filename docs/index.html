@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v117">
+<meta name="app-version" content="2026-12-08-v118">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -854,14 +854,15 @@ select option{background:var(--s2);}
         </div>
 
         <div class="sec"><div class="sec-t">Custom lines</div></div>
-        <div style="font-size:var(--fs-xs);color:var(--mut);margin:-4px 0 10px">The water tank is length × width × depth × its rate. An extra line can be a name and a price, or length × width × depth × its rate. A blank line stays off. A name-and-price line with no price stays off.</div>
+        <div style="font-size:var(--fs-xs);color:var(--mut);margin:-4px 0 10px">The water tank is length × width × depth × its rate. An extra line can be a name and a price, or length × width × depth × its rate. Type the unit (sft, cu ft, rft, nos). Leave it blank and the quantity is shown with no unit. A blank line stays off. A name-and-price line with no price stays off.</div>
         <div class="card" style="margin-bottom:12px">
           <div class="fl" style="margin-bottom:10px">Water tank</div>
           <div class="f2">
             <div class="fg"><label>Length (ft)</label><input type="number" id="cc-tank-l" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
             <div class="fg"><label>Width (ft)</label><input type="number" id="cc-tank-w" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
             <div class="fg"><label>Depth (ft)</label><input type="number" id="cc-tank-d" step="any" inputmode="decimal" placeholder="ft" oninput="ccOnInput()"></div>
-            <div class="fg"><label>Rate (PKR per cu ft)</label><input type="number" id="cc-tank-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Rate (PKR)</label><input type="number" id="cc-tank-rate" step="any" inputmode="decimal" placeholder="PKR" oninput="ccOnInput()"></div>
+            <div class="fg"><label>Unit</label><input id="cc-tank-unit" placeholder="sft, cu ft, rft, nos" oninput="ccOnInput()"></div>
           </div>
           <div id="cc-tank-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
         </div>
@@ -11734,7 +11735,7 @@ async function pdfDehari(pid){
 // 4. Net = money total − discount. Discount cannot exceed the money total.
 // 5. Remaining = net − amount received.
 // A blank or non-numeric entry is ignored. A blank is never treated as 1. Decimals are allowed.
-// Water tank is always length × width × depth × its rate.
+// Water tank is always length × width × depth × its rate. The typed unit is a label only and is not multiplied.
 // An extra line is either a name and a price (the price is the amount, with no size multiply) or length × width × depth × its rate.
 // A blank name is shown as Custom. A missing length, width, or depth omits a size line. A blank price omits a name-and-price line.
 // Rate 0 still shows the quantity and PKR 0.
@@ -11780,7 +11781,7 @@ function ccReadCustomLines(){
     const g=k=>{const el=card.querySelector('[data-k="'+k+'"]');return el?String(el.value==null?'':el.value).trim():'';};
     const modeEl=card.querySelector('[data-k="mode"]');
     const mode=modeEl&&modeEl.value==='amount'?'amount':'size';
-    return {id:card.getAttribute('data-cc-line')||'',name:g('name'),mode,price:g('price'),l:g('l'),w:g('w'),d:g('d'),rate:g('rate')};
+    return {id:card.getAttribute('data-cc-line')||'',name:g('name'),mode,price:g('price'),l:g('l'),w:g('w'),d:g('d'),rate:g('rate'),unit:g('unit')};
   });
 }
 function ccReadForm(){
@@ -11795,7 +11796,7 @@ function ccReadForm(){
     parapetMumty:ccReadWall('cc-w-mumty'),
     parapetPorch:ccReadWall('cc-w-porch'),
     boundary:ccReadWall('cc-b'),
-    waterTank:{l:ccRaw('cc-tank-l'),w:ccRaw('cc-tank-w'),d:ccRaw('cc-tank-d'),rate:ccRaw('cc-tank-rate')},
+    waterTank:{l:ccRaw('cc-tank-l'),w:ccRaw('cc-tank-w'),d:ccRaw('cc-tank-d'),rate:ccRaw('cc-tank-rate'),unit:ccRaw('cc-tank-unit')},
     customLines:ccReadCustomLines(),
     discount:ccRaw('cc-discount'),
     received:ccRaw('cc-received')
@@ -11827,7 +11828,8 @@ function ccVolume(raw,label){
   const rate=ccNum(raw.rate);
   const qty=l*w*d;
   const name=String(raw.name||'').trim();
-  return {id:raw.id||'',mode:'size',label:label||name||'Custom',l,w,d,rate,qty,amount:ccPrice(qty,rate)};
+  const unit=String(raw.unit||'').trim();
+  return {id:raw.id||'',mode:'size',label:label||name||'Custom',l,w,d,rate,qty,unit,amount:ccPrice(qty,rate)};
 }
 function ccAmountOnly(raw){
   raw=raw||{};
@@ -11899,7 +11901,7 @@ function ccFill(proj){
   ccFillWall('cc-w-porch',c.parapetPorch);
   ccFillWall('cc-b',c.boundary);
   const tank=c.waterTank||{};
-  sv('cc-tank-l',tank.l??'');sv('cc-tank-w',tank.w??'');sv('cc-tank-d',tank.d??'');sv('cc-tank-rate',tank.rate??'');
+  sv('cc-tank-l',tank.l??'');sv('cc-tank-w',tank.w??'');sv('cc-tank-d',tank.d??'');sv('cc-tank-rate',tank.rate??'');sv('cc-tank-unit',tank.unit??'');
   ccRenderCustom(Array.isArray(c.customLines)?c.customLines:[]);
   sv('cc-discount',c.discount??'');
   sv('cc-received',c.received??'');
@@ -11915,13 +11917,14 @@ function ccCustomCard(line){
       <button type="button" class="ca" onclick="ccRemoveCustom('${jsq(id)}')">Remove</button>
     </div>
     ${field('name','Name','Custom',false)}
+    ${field('unit','Unit','sft, cu ft, rft, nos',false)}
     <div class="fg"><label>How to price it</label><select data-k="mode" onchange="ccOnInput()"><option value="amount"${mode==='amount'?' selected':''}>Amount only</option><option value="size"${mode==='size'?' selected':''}>Size × rate</option></select></div>
     <div data-cc-price style="${mode==='amount'?'':'display:none'}">${field('price','Price (PKR)','PKR',true)}</div>
     <div class="f2" data-cc-size style="${mode==='size'?'':'display:none'}">
       ${field('l','Length (ft)','ft',true)}
       ${field('w','Width (ft)','ft',true)}
       ${field('d','Depth (ft)','ft',true)}
-      ${field('rate','Rate (PKR per cu ft)','PKR',true)}
+      ${field('rate','Rate (PKR)','PKR',true)}
     </div>
     <div class="cc-custom-out" style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:var(--gold)"></div>
   </div>`;
@@ -11943,7 +11946,7 @@ function ccRenderCustom(lines){
 function ccAddCustom(){
   const lines=ccReadCustomLines();
   const id='cv_'+uid();
-  lines.push({id,name:'',mode:'amount',price:'',l:'',w:'',d:'',rate:''});
+  lines.push({id,name:'',mode:'amount',price:'',l:'',w:'',d:'',rate:'',unit:''});
   ccRenderCustom(lines);
   ccOnInput();
   const name=document.querySelector('#cc-custom-list [data-cc-line="'+id+'"] [data-k="name"]');
@@ -11963,10 +11966,15 @@ function ccWallBits(w){
   if(w.area!=null)return ccFmtQty(w.area)+' sft';
   return 'Lengths entered';
 }
+function ccQtyWithUnit(qty,unit){
+  const n=ccFmtQty(qty);
+  const u=String(unit||'').trim();
+  return u?n+' '+u:n;
+}
 function ccQtyBits(line){
   if(!line)return '';
   if(line.mode==='amount')return line.amount==null?'':'PKR '+fmt(line.amount);
-  const qty=ccFmtQty(line.qty)+' cu ft';
+  const qty=ccQtyWithUnit(line.qty,line.unit);
   if(line.amount==null)return qty;
   return qty+' × PKR '+fmt(line.rate)+' = PKR '+fmt(line.amount);
 }
@@ -12072,6 +12080,7 @@ function ccRenderList(){
           <div class="card-sub">Tap to open</div>
         </div>
         <div style="text-align:right;flex-shrink:0">
+          <button type="button" class="ca" style="margin-bottom:6px" onclick="ccPdfSaved('${jsq(p.id)}',event)">⬇ PDF</button>
           <div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-md);color:var(--gold)">PKR ${fmt(calc.moneyTotal)}</div>
           <div style="font-size:10px;color:var(--mut);margin-top:2px">Total</div>
           ${showRem?`<div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);margin-top:8px">PKR ${fmt(calc.remaining)}</div><div style="font-size:10px;color:var(--mut);margin-top:2px">Remaining</div>`:''}
@@ -12183,50 +12192,133 @@ function ccPdfFile(name){
   const base='Completion-Handover-'+(String(name||'Project').replace(/[^\w\-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'')||'Project');
   return base+'-'+today()+'.pdf';
 }
+function ccPdfMetric(v){
+  return v==null?'—':ccFmtQty(v);
+}
+function ccPdfCols(doc,y,head,body,colStyles){
+  doc.autoTable({
+    startY:y,
+    head:[head],
+    body:[body],
+    styles:{fontSize:8,cellPadding:1.6,textColor:[30,30,30],halign:'center',valign:'middle',overflow:'linebreak'},
+    headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:7.5,halign:'center'},
+    columnStyles:colStyles||{},
+    rowPageBreak:'avoid',
+    pageBreak:'avoid',
+    margin:{left:14,right:14,bottom:18}
+  });
+  return (doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+2;
+}
+function ccPdfWall(doc,y,wall){
+  y=drawAgrPdfHead(doc,wall.label,y);
+  y=ccPdfCols(doc,y,
+    ['Left','Right','Front','Back','Height','Area','Rate','Amount'],
+    [
+      ccPdfMetric(wall.left),
+      ccPdfMetric(wall.right),
+      ccPdfMetric(wall.front),
+      ccPdfMetric(wall.back),
+      ccPdfMetric(wall.height),
+      wall.area==null?'—':ccFmtQty(wall.area)+' sq ft',
+      wall.rate==null?'—':'PKR '+fmt(wall.rate),
+      wall.amount==null?'—':'PKR '+fmt(wall.amount)
+    ],
+    {7:{fontStyle:'bold'}}
+  );
+  return y+2;
+}
+function ccPdfVolume(doc,y,line){
+  y=drawAgrPdfHead(doc,line.label,y);
+  if(line.mode==='amount'){
+    y=ccPdfCols(doc,y,['Amount'],['PKR '+fmt(line.amount)],{0:{fontStyle:'bold'}});
+    return y+2;
+  }
+  y=ccPdfCols(doc,y,
+    ['Length','Width','Depth','Quantity','Rate','Amount'],
+    [
+      ccFmtQty(line.l)+' ft',
+      ccFmtQty(line.w)+' ft',
+      ccFmtQty(line.d)+' ft',
+      ccQtyWithUnit(line.qty,line.unit),
+      line.rate==null?'—':'PKR '+fmt(line.rate),
+      line.amount==null?'—':'PKR '+fmt(line.amount)
+    ],
+    {5:{fontStyle:'bold'}}
+  );
+  return y+2;
+}
 function ccPdfDoc(proj,calc){
   const doc=bPDF();
   try{doc.setProperties({title:'Project Completion Handover'+(proj&&proj.name?' — '+proj.name:'')});}catch(e){}
   const cli=proj&&proj.clientId?(D.clients||[]).find(x=>x.id===proj.clientId):null;
   let y=drawHeader(doc,'HANDOVER',(proj&&proj.name)||'Project',today(),'','');
-  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(30,30,30);
+  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(30,30,30);
+  doc.text('Project Completion Handover',14,y);
+  y+=6;
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(90,90,90);
+  doc.text('For the client at project completion',14,y);
+  y+=8;
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
   const nameLines=doc.splitTextToSize((proj&&proj.name)||'Project',182);
   doc.text(nameLines,14,y);
   y+=nameLines.length*5+1;
   if(cli&&cli.name){
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(80,80,80);
     doc.text('Client: '+cli.name,14,y);
-    y+=5;
+    y+=6;
   }
   y+=2;
-  const lines=ccSummaryLines(calc);
-  doc.autoTable({
-    startY:y,
-    body:lines.map(line=>[line.label,line.value]),
-    theme:'plain',
-    styles:{fontSize:8.5,cellPadding:{top:1.5,right:1,bottom:1.5,left:0},textColor:[40,40,40],overflow:'linebreak',valign:'middle'},
-    columnStyles:{
-      0:{cellWidth:68,textColor:[110,105,98]},
-      1:{halign:'right',fontStyle:'bold'}
-    },
-    didParseCell(data){
-      if(data.section!=='body')return;
-      const line=lines[data.row.index];
-      if(line&&line.strong&&data.column.index===1){
-        data.cell.styles.fontStyle='bold';
-        data.cell.styles.textColor=[140,100,20];
-      }
-    },
-    didDrawCell(data){
-      if(data.section!=='body'||data.column.index!==0)return;
-      data.doc.setDrawColor(226,222,214);
-      data.doc.setLineWidth(0.15);
-      data.doc.line(14,data.cell.y+data.cell.height,196,data.cell.y+data.cell.height);
-    },
-    rowPageBreak:'avoid',
-    margin:{left:14,right:14,bottom:20}
-  });
+  if(calc.areas.length){
+    y=drawAgrPdfHead(doc,'Covered areas',y);
+    doc.autoTable({
+      startY:y,
+      head:[['Area','Length (ft)','Width (ft)','Square feet']],
+      body:calc.areas.map(a=>[a.label,ccFmtQty(a.l),ccFmtQty(a.w),ccFmtQty(a.area)+' sq ft']),
+      foot:[['Total covered area','','',ccFmtQty(calc.totalArea)+' sq ft']],
+      styles:{fontSize:9,cellPadding:2.5,textColor:[30,30,30]},
+      headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:8},
+      footStyles:{fillColor:[255,248,230],textColor:[30,30,30],fontStyle:'bold'},
+      columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'}},
+      rowPageBreak:'avoid',
+      showFoot:'lastPage',
+      margin:{left:14,right:14,bottom:18}
+    });
+    y=(doc.lastAutoTable&&doc.lastAutoTable.finalY||y)+8;
+  }
+  if(calc.coveredAmount!=null){
+    if(y>258){doc.addPage();y=20;}
+    doc.setFillColor(248,246,242);doc.rect(14,y,182,16,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(30,30,30);
+    doc.text('Covered area amount',16,y+6);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90,90,90);
+    doc.text(ccFmtQty(calc.totalArea)+' sq ft × PKR '+fmt(calc.rate)+' per sft',16,y+12);
+    doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(30,30,30);
+    doc.text('PKR '+fmt(calc.coveredAmount),192,y+10,{align:'right'});
+    y+=22;
+  }
+  calc.walls.forEach(w=>{y=ccPdfWall(doc,y,w);});
+  if(calc.boundary)y=ccPdfWall(doc,y,calc.boundary);
+  const priced=[calc.tank,...calc.customs].filter(line=>line&&line.amount!=null);
+  priced.forEach(line=>{y=ccPdfVolume(doc,y,line);});
+  const moneyHead=['Money total'];
+  const moneyRow=['PKR '+fmt(calc.moneyTotal)];
+  if(calc.discountApplied>0){
+    moneyHead.push('Discount','Net');
+    moneyRow.push('PKR '+fmt(calc.discountApplied),'PKR '+fmt(calc.net));
+  }
+  moneyHead.push('Received','Remaining');
+  moneyRow.push('PKR '+fmt(calc.received),'PKR '+fmt(calc.remaining));
+  const moneyCols={};
+  moneyCols[moneyHead.length-1]={fontStyle:'bold'};
+  y=ccPdfCols(doc,y,moneyHead,moneyRow,moneyCols);
   drawBankFooter(doc);
   return doc;
+}
+async function ccWritePdf(proj,calc){
+  await prepareCompanyLogo();
+  const doc=ccPdfDoc(proj,calc);
+  await savePdf(doc,ccPdfFile(proj.name));
+  toast('Handover PDF ✓');
 }
 async function pdfCovered(){
   const proj=projectById(ccProjectId);
@@ -12234,10 +12326,15 @@ async function pdfCovered(){
   const calc=ccCompute(ccReadForm());
   if(!calc.hasAny){toast('Nothing to include on the handover','info');return;}
   if(!ccSave({silent:true}))return;
-  await prepareCompanyLogo();
-  const doc=ccPdfDoc(proj,ccCompute(ccReadForm()));
-  await savePdf(doc,ccPdfFile(proj.name));
-  toast('Handover PDF ✓');
+  await ccWritePdf(proj,ccCompute(ccReadForm()));
+}
+async function ccPdfSaved(id,ev){
+  if(ev){ev.stopPropagation();ev.preventDefault();}
+  const proj=projectById(id);
+  if(!proj||!proj.covered){toast('Nothing to include on the handover','info');return;}
+  const calc=ccCompute(proj.covered);
+  if(!calc.hasAny){toast('Nothing to include on the handover','info');return;}
+  await ccWritePdf(proj,calc);
 }
 function ccAssertOrder(){
   const fail=[];
@@ -13507,7 +13604,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v117';
+const APP_VERSION='2026-12-08-v118';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
