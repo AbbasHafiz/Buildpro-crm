@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-09-v120">
+<meta name="app-version" content="2026-12-09-v121">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -1772,7 +1772,7 @@ select option{background:var(--s2);}
 
     <!-- Scope of work — editable names; ✕ moves to Not Included -->
     <div class="fl">Scope of Work — Included <span class="fl-accent">· اردو / English</span></div>
-    <div style="font-size:var(--fs-xs);color:var(--mut2);margin-bottom:10px;line-height:1.45">Type English or Urdu in any field (auto RTL). Edit name, unit, rate, and section titles. <b style="color:var(--red)">✕</b> → Not Included.</div>
+    <div style="font-size:var(--fs-xs);color:var(--mut2);margin-bottom:10px;line-height:1.45">Type English or Urdu in any field (auto RTL). A unit is printed only when you type it in front of the name, for example cft Foundation / Footing. <b style="color:var(--red)">✕</b> → Not Included.</div>
     <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
       <button type="button" class="btn btn-grey btn-sm" style="padding:6px 12px;font-size:var(--fs-xs)" onclick="applyAgrStructurePreset('brown')">🟤 Brown pack</button>
       <button type="button" class="btn btn-grey btn-sm" style="padding:6px 12px;font-size:var(--fs-xs)" onclick="applyAgrStructurePreset('grey')">⬜ Grey pack</button>
@@ -1795,7 +1795,7 @@ select option{background:var(--s2);}
           <option value="grey" selected>Grey Structure</option>
           <option value="finishing">Finishing</option>
         </select>
-        <input id="agr-custom-unit" placeholder="unit" value="job">
+        <input id="agr-custom-unit" placeholder="Unit in front, optional">
       </div>
       <div style="display:grid;grid-template-columns:1fr 90px auto;gap:7px;align-items:center">
         <input id="agr-custom-txt" placeholder="Item name — e.g. Water Tank (OH)…" onkeydown="if(event.key==='Enter'){event.preventDefault();addAgrCustomItem()}">
@@ -1806,10 +1806,10 @@ select option{background:var(--s2);}
 
     <!-- Not Included + rates -->
     <div class="fl">Not Included Items <span class="fl-sub">(editable + rates)</span></div>
-    <div style="font-size:var(--fs-xs);color:var(--mut2);margin-bottom:8px;line-height:1.45">Excluded items — edit name, unit, and rate as needed. Drag <b style="color:var(--txt)">⠿</b> to reorder, or drop back into Included above.</div>
+    <div style="font-size:var(--fs-xs);color:var(--mut2);margin-bottom:8px;line-height:1.45">Excluded items — a unit is printed only when you type it in front of the name, for example sft Brick Works. Drag <b style="color:var(--txt)">⠿</b> to reorder, or drop back into Included above.</div>
     <div style="display:grid;grid-template-columns:1fr 72px 90px auto;gap:7px;margin-bottom:8px;align-items:center">
       <input id="agr-ni-txt" placeholder="Item name — e.g. Excavation" onkeydown="if(event.key==='Enter'){event.preventDefault();addAgrNotIncluded()}">
-      <input id="agr-ni-unit" placeholder="unit" value="job">
+      <input id="agr-ni-unit" placeholder="Unit in front, optional">
       <input id="agr-ni-rate" placeholder="Rate" onkeydown="if(event.key==='Enter'){event.preventDefault();addAgrNotIncluded()}">
       <button type="button" class="btn btn-grey btn-sm" style="padding:8px 12px;font-size:var(--fs-xs);flex:none" onclick="addAgrNotIncluded()">+ Add</button>
     </div>
@@ -4461,7 +4461,10 @@ function agrActivateCatalogue(cat,meta){
   agrNotIncluded=agrNotIncluded.filter(x=>x.key!==cat.id&&agrNormLabel(x.label)!==agrNormLabel(cat.label));
   const m={};
   if(meta?.label&&agrNormLabel(meta.label)!==agrNormLabel(cat.label))m.label=meta.label;
-  if(meta?.unit&&meta.unit!==(cat.unit||'job'))m.unit=meta.unit;
+  if(meta?.unitTyped&&String(meta.unit||'').trim()){
+    m.unit=String(meta.unit).trim();
+    m.unitTyped=true;
+  }
   if(meta?.rate)m.rate=meta.rate;
   if(Object.keys(m).length)agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),...m};
 }
@@ -4650,9 +4653,34 @@ function agrCatLabel(id){
   const c=BOQ_SCOPE_ITEMS.find(x=>x.id===id);
   return (agrItemMeta[id]?.label||c?.label||id).trim();
 }
+function agrAutoUnit(id,label){
+  const byId=id?BOQ_SCOPE_ITEMS.find(x=>x.id===id):null;
+  const cat=byId||agrFindCatalogue(label);
+  return cat?String(cat.unit||'').trim():'';
+}
+// Catalogue units (cft, sft, rft, job, …) are not shown unless the user typed one.
+function agrTypedUnit(unit,unitTyped,id,label){
+  const u=String(unit||'').trim();
+  if(!u)return '';
+  if(unitTyped===true)return u;
+  const auto=agrAutoUnit(id,label);
+  if(auto&&u.toLowerCase()===auto.toLowerCase())return '';
+  if(u.toLowerCase()==='job')return '';
+  return u;
+}
 function agrCatUnit(id){
-  const c=BOQ_SCOPE_ITEMS.find(x=>x.id===id);
-  return (agrItemMeta[id]?.unit||c?.unit||'job').trim();
+  const m=agrItemMeta[id]||{};
+  return agrTypedUnit(m.unit,m.unitTyped,id,agrCatLabel(id));
+}
+function agrPrintScopeItem(label,detail){
+  const d=detail&&typeof detail==='object'?detail:{};
+  const lab=String((d.label||label)||'').trim();
+  const u=agrTypedUnit(d.unit,d.unitTyped,d.id||d.key,lab);
+  if(!u)return lab;
+  const low=lab.toLowerCase();
+  const pre=u.toLowerCase()+' ';
+  if(low===u.toLowerCase()||low.startsWith(pre))return lab;
+  return u+' '+lab;
 }
 function agrCatRate(id){
   return String(agrItemMeta[id]?.rate??'').trim();
@@ -4876,12 +4904,15 @@ function agrMoveScopeToNotIncluded(kind,key,beforeKey){
     delete agrActiveIds[key];
     delete agrItemMeta[key];
     agrRemoveFromOrder(key);
-    if(label)agrInsertNotIncluded({key,label,rate,unit:unit||c?.unit||'job'},beforeKey);
+    if(label)agrInsertNotIncluded({key,label,rate,unit,unitTyped:!!unit},beforeKey);
   }else if(kind==='custom'){
     const c=agrCustomItems.find(x=>x.id===key);if(!c)return;
     agrCustomItems=agrCustomItems.filter(x=>x.id!==key);
     agrRemoveFromOrder(key);
-    if(c.label)agrInsertNotIncluded({key,label:c.label,rate:c.rate||'',unit:c.unit||'job'},beforeKey);
+    if(c.label){
+      const unit=agrTypedUnit(c.unit,c.unitTyped,c.id,c.label);
+      agrInsertNotIncluded({key,label:c.label,rate:c.rate||'',unit,unitTyped:!!unit},beforeKey);
+    }
   }
   renderAgrClauses();
   toast('Moved to Not Included ✓');
@@ -4892,7 +4923,7 @@ function agrMoveNotIncludedToScope(key,toStage,beforeKey){
   const stage=(toStage&&BOQ_STAGE_ORDER[toStage]!=null)?toStage:agrDefaultStage();
   const cat=BOQ_SCOPE_ITEMS.find(c=>c.id===key)||agrFindCatalogue(item.label);
   if(cat){
-    agrActivateCatalogue(cat,{label:item.label,unit:item.unit,rate:item.rate});
+    agrActivateCatalogue(cat,{label:item.label,unit:item.unit,rate:item.rate,unitTyped:!!item.unitTyped});
     if(stage!==cat.stage)agrSetItemStage('cat',cat.id,stage);
     else if(agrItemMeta[cat.id]?.stage&&agrItemMeta[cat.id].stage!==stage)agrSetItemStage('cat',cat.id,stage);
     agrEnsureInOrder(cat.id);
@@ -4902,7 +4933,7 @@ function agrMoveNotIncludedToScope(key,toStage,beforeKey){
     return;
   }
   const nid='ac_'+uid();
-  agrCustomItems.push({id:nid,label:item.label,unit:item.unit||'job',rate:item.rate||'',stage,included:true});
+  agrCustomItems.push({id:nid,label:item.label,unit:item.unit||'',unitTyped:!!item.unitTyped,rate:item.rate||'',stage,included:true});
   agrEnsureInOrder(nid);
   agrPlaceInStageOrder(nid,stage,beforeKey);
   renderAgrClauses();
@@ -5003,7 +5034,7 @@ function agrItemRowHtml(opts){
       ${actions}
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-      <input class="agr-fld-unit urdu-field" dir="auto" value="${agrEsc(opts.unit||'job')}" placeholder="Unit / یونٹ" style="font-size:var(--fs-xs);padding:5px 8px;background:var(--s2);border:1px solid var(--bor);border-radius:6px;color:var(--mut)">
+      <input class="agr-fld-unit urdu-field" dir="auto" value="${agrEsc(opts.unit||'')}" placeholder="Unit in front / یونٹ" style="font-size:var(--fs-xs);padding:5px 8px;background:var(--s2);border:1px solid var(--bor);border-radius:6px;color:var(--mut)">
       <input class="agr-fld-rate urdu-field" dir="auto" value="${agrEsc(opts.rate||'')}" placeholder="Rate / ریٹ" style="font-size:var(--fs-xs);padding:5px 8px;background:var(--s2);border:1px solid var(--bor);border-radius:6px;color:var(--mut)">
     </div>
   </div>`;
@@ -5104,7 +5135,6 @@ function addAgrScopeItem(id){
 }
 function removeAgrScopeItem(id){
   syncAgrFormFromDom();
-  const c=BOQ_SCOPE_ITEMS.find(x=>x.id===id);
   const label=agrCatLabel(id);
   const unit=agrCatUnit(id);
   const rate=agrCatRate(id);
@@ -5112,7 +5142,7 @@ function removeAgrScopeItem(id){
   delete agrItemMeta[id];
   agrRemoveFromOrder(id);
   if(label&&!agrNotIncluded.some(x=>x.key===id||x.label.toLowerCase()===label.toLowerCase())){
-    agrNotIncluded.push({key:id,label,rate,unit:unit||c?.unit||'job'});
+    agrNotIncluded.push({key:id,label,rate,unit,unitTyped:!!unit});
   }
   renderAgrClauses();
   toast('Moved to Not Included','info');
@@ -5152,14 +5182,15 @@ function syncAgrFormFromDom(){
     const meta={};
     if(prev.stage&&BOQ_STAGE_ORDER[prev.stage]!=null)meta.stage=prev.stage;
     if(lbl&&lbl!==c.label)meta.label=lbl;
-    if(unit&&unit!==(c.unit||'job'))meta.unit=unit;
+    if(unit){meta.unit=unit;meta.unitTyped=true;}
     if(rate)meta.rate=rate;
     if(Object.keys(meta).length)agrItemMeta[id]=meta;else delete agrItemMeta[id];
   });
   document.querySelectorAll('#agr-clauses .agr-item-row[data-kind="custom"]').forEach(row=>{
     const id=row.dataset.key;const c=agrCustomItems.find(x=>x.id===id);if(!c)return;
     c.label=(row.querySelector('.agr-fld-lbl')?.value||'').trim()||c.label;
-    c.unit=(row.querySelector('.agr-fld-unit')?.value||'').trim()||'job';
+    c.unit=(row.querySelector('.agr-fld-unit')?.value||'').trim();
+    c.unitTyped=!!c.unit;
     c.rate=(row.querySelector('.agr-fld-rate')?.value||'').trim();
     const st=row.dataset.stage;
     if(st&&BOQ_STAGE_ORDER[st]!=null)c.stage=st;
@@ -5168,7 +5199,8 @@ function syncAgrFormFromDom(){
     const key=row.dataset.key;
     const item=agrNotIncluded.find(x=>x.key===key);if(!item)return;
     item.label=(row.querySelector('.agr-fld-lbl')?.value||'').trim()||item.label;
-    item.unit=(row.querySelector('.agr-fld-unit')?.value||'').trim()||'job';
+    item.unit=(row.querySelector('.agr-fld-unit')?.value||'').trim();
+    item.unitTyped=!!item.unit;
     item.rate=(row.querySelector('.agr-fld-rate')?.value||'').trim();
   });
   document.querySelectorAll('#agr-pay-rows .agr-pay-row').forEach(row=>{
@@ -5225,7 +5257,7 @@ function renderAgrClauses(selected){
           <button type="button" title="Move to Not Included" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:13px;flex-shrink:0;padding:0 2px;font-weight:700" onclick="delAgrCustomItem('${jsq(c.id)}')">✕</button>`;
         html+=agrItemRowHtml({
           kind:'custom',key:c.id,stage:c.stage,drag:true,
-          label:c.label,unit:c.unit||'job',rate:c.rate||'',
+          label:c.label,unit:agrTypedUnit(c.unit,c.unitTyped,c.id,c.label),rate:c.rate||'',
           actions
         });
       }
@@ -5243,7 +5275,7 @@ function renderAgrClauses(selected){
 }
 function addAgrCustomItem(){
   const label=(e$('agr-custom-txt')?.value||'').trim();
-  const unit=(e$('agr-custom-unit')?.value||'job').trim()||'job';
+  const unit=(e$('agr-custom-unit')?.value||'').trim();
   const rate=(e$('agr-custom-rate')?.value||'').trim();
   let stage=(e$('agr-custom-stage')?.value||agrDefaultStage()).trim();
   if(!BOQ_STAGE_ORDER[stage])stage=agrDefaultStage();
@@ -5253,11 +5285,11 @@ function addAgrCustomItem(){
   const cat=agrFindCatalogue(label);
   if(cat){
     if(agrActiveIds[cat.id]){toast('Already in '+agrStageTitle(cat.stage),'info');return;}
-    agrActivateCatalogue(cat,{label,unit,rate});
+    agrActivateCatalogue(cat,{label,unit,rate,unitTyped:!!unit});
     agrCustomItems=agrCustomItems.filter(x=>agrNormLabel(x.label)!==agrNormLabel(label));
     agrEnsureInOrder(cat.id);
     agrPlaceInStageOrder(cat.id,agrCatStage(cat.id),null);
-    sv('agr-custom-txt','');sv('agr-custom-unit','job');sv('agr-custom-rate','');
+    sv('agr-custom-txt','');sv('agr-custom-unit','');sv('agr-custom-rate','');
     renderAgrClauses();
     toast('Added under '+agrStageTitle(agrCatStage(cat.id))+' ✓');
     return;
@@ -5266,10 +5298,10 @@ function addAgrCustomItem(){
     toast('Item already in list','err');return;
   }
   const nid='ac_'+uid();
-  agrCustomItems.push({id:nid,label,unit,rate,stage,included:true});
+  agrCustomItems.push({id:nid,label,unit,unitTyped:!!unit,rate,stage,included:true});
   agrEnsureInOrder(nid);
   agrPlaceInStageOrder(nid,stage,null);
-  sv('agr-custom-txt','');sv('agr-custom-unit','job');sv('agr-custom-rate','');
+  sv('agr-custom-txt','');sv('agr-custom-unit','');sv('agr-custom-rate','');
   renderAgrClauses();
   toast('Added under '+agrStageTitle(stage)+' ✓');
 }
@@ -5277,7 +5309,8 @@ function delAgrCustomItem(id){
   syncAgrFormFromDom();
   const c=agrCustomItems.find(x=>x.id===id);
   if(c&&c.label&&!agrNotIncluded.some(x=>agrNormLabel(x.label)===agrNormLabel(c.label))){
-    agrNotIncluded.push({key:id,label:c.label,rate:c.rate||'',unit:c.unit||'job'});
+    const unit=agrTypedUnit(c.unit,c.unitTyped,c.id,c.label);
+    agrNotIncluded.push({key:id,label:c.label,rate:c.rate||'',unit,unitTyped:!!unit});
   }
   agrCustomItems=agrCustomItems.filter(x=>x.id!==id);
   agrRemoveFromOrder(id);
@@ -5293,13 +5326,13 @@ function renderAgrNotIncluded(){
   el.innerHTML=agrNotIncluded.map(c=>{
     const actions=`<button type="button" title="Restore to Included" style="background:none;border:none;color:var(--grn);cursor:pointer;font-size:12px;flex-shrink:0;padding:0 2px;font-weight:700" onclick="restoreAgrNotIncluded('${jsq(c.key)}')">↩</button>
       <button type="button" title="Delete" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:13px;flex-shrink:0;padding:0 2px;font-weight:700" onclick="delAgrNotIncluded('${jsq(c.key)}')">✕</button>`;
-    return agrItemRowHtml({kind:'ni',key:c.key,label:c.label,unit:c.unit||'job',rate:c.rate||'',border:'rgba(224,85,85,.35)',actions,drag:true});
+    return agrItemRowHtml({kind:'ni',key:c.key,label:c.label,unit:agrTypedUnit(c.unit,c.unitTyped,c.key,c.label),rate:c.rate||'',border:'rgba(224,85,85,.35)',actions,drag:true});
   }).join('');
   agrBindNotInclDrag();
 }
 function addAgrNotIncluded(){
   const label=(e$('agr-ni-txt')?.value||'').trim();
-  const unit=(e$('agr-ni-unit')?.value||'job').trim()||'job';
+  const unit=(e$('agr-ni-unit')?.value||'').trim();
   const rate=(e$('agr-ni-rate')?.value||'').trim();
   if(!label){toast('Enter item name','err');return;}
   syncAgrFormFromDom();
@@ -5307,8 +5340,8 @@ function addAgrNotIncluded(){
   const cat=agrFindCatalogue(label);
   if(cat){delete agrActiveIds[cat.id];delete agrItemMeta[cat.id];}
   agrCustomItems=agrCustomItems.filter(x=>agrNormLabel(x.label)!==agrNormLabel(label));
-  agrNotIncluded.push({key:cat?cat.id:('ni_'+uid()),label,rate,unit});
-  sv('agr-ni-txt','');sv('agr-ni-unit','job');sv('agr-ni-rate','');
+  agrNotIncluded.push({key:cat?cat.id:('ni_'+uid()),label,rate,unit,unitTyped:!!unit});
+  sv('agr-ni-txt','');sv('agr-ni-unit','');sv('agr-ni-rate','');
   renderAgrClauses();
   toast('Added to Not Included ✓');
 }
@@ -5319,13 +5352,13 @@ function restoreAgrNotIncluded(key){
   // Catalogue id, or fuzzy match by label → Brown/Grey/Finishing section
   const cat=BOQ_SCOPE_ITEMS.find(c=>c.id===key)||agrFindCatalogue(item.label);
   if(cat){
-    agrActivateCatalogue(cat,{label:item.label,unit:item.unit,rate:item.rate});
+    agrActivateCatalogue(cat,{label:item.label,unit:item.unit,rate:item.rate,unitTyped:!!item.unitTyped});
     agrEnsureInOrder(cat.id);
     agrPlaceInStageOrder(cat.id,agrCatStage(cat.id),null);
   }else{
     const stage=agrDefaultStage();
     const nid='ac_'+uid();
-    agrCustomItems.push({id:nid,label:item.label,unit:item.unit||'job',rate:item.rate||'',stage,included:true});
+    agrCustomItems.push({id:nid,label:item.label,unit:item.unit||'',unitTyped:!!item.unitTyped,rate:item.rate||'',stage,included:true});
     agrEnsureInOrder(nid);
     agrPlaceInStageOrder(nid,stage,null);
   }
@@ -5461,17 +5494,21 @@ function getAgrClauses(){
       const rate=agrCatRate(key);
       const stage=agrCatStage(key);
       included.push(label);
-      includedDetails.push({id:key,label,unit,rate,stage});
+      includedDetails.push({id:key,label,unit,unitTyped:!!unit,rate,stage});
       return;
     }
     const c=agrCustomItems.find(x=>x.id===key);if(!c)return;
     const stage=(c.stage&&BOQ_STAGE_ORDER[c.stage]!=null)?c.stage:agrDefaultStage();
-    custom.push({label:c.label,unit:c.unit||'job',rate:c.rate||'',stage,included:true});
+    const unit=agrTypedUnit(c.unit,c.unitTyped,c.id,c.label);
+    custom.push({label:c.label,unit,unitTyped:!!unit,rate:c.rate||'',stage,included:true});
     included.push(c.label);
-    includedDetails.push({id:c.id,label:c.label,unit:c.unit||'job',rate:c.rate||'',stage,custom:true});
+    includedDetails.push({id:c.id,label:c.label,unit,unitTyped:!!unit,rate:c.rate||'',stage,custom:true});
   });
   const excluded=agrNotIncluded.map(x=>x.label).filter(Boolean);
-  const notIncluded=agrNotIncluded.map(x=>({id:x.key,label:x.label,rate:x.rate||'',unit:x.unit||'job'}));
+  const notIncluded=agrNotIncluded.map(x=>{
+    const unit=agrTypedUnit(x.unit,x.unitTyped,x.key,x.label);
+    return {id:x.key,label:x.label,rate:x.rate||'',unit,unitTyped:!!unit};
+  });
   return{
     included,excluded,custom,notIncluded,includedDetails,
     scopeMeta:{...agrItemMeta},
@@ -5504,26 +5541,28 @@ function applyAgrClauses(included,excluded,custom,notIncluded,scopeMeta,stageLab
   }
   const premadeLabels=new Set(BOQ_SCOPE_ITEMS.map(x=>x.label.toLowerCase()));
   Object.keys(AGR_LEGACY_LABEL_TO_ID||{}).forEach(l=>premadeLabels.add(l));
-  const absorbCustom=(label,unit,rate,stage)=>{
+  const absorbCustom=(label,unit,rate,stage,unitTyped)=>{
     const cat=agrFindCatalogue(label);
     if(cat){
       set[cat.id]=true;
       if(label&&agrNormLabel(label)!==agrNormLabel(cat.label)){
         agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),label};
       }
-      if(unit&&unit!==(cat.unit||'job'))agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),unit};
+      const typed=agrTypedUnit(unit,unitTyped,cat.id,label);
+      if(typed)agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),unit:typed,unitTyped:true};
       if(rate)agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),rate};
       return null;
     }
     const st=(stage&&BOQ_STAGE_ORDER[stage]!=null)?stage:agrDefaultStage();
-    return{id:'ac_'+uid(),label,unit:unit||'job',rate:rate||'',stage:st,included:true};
+    const typed=agrTypedUnit(unit,unitTyped,null,label);
+    return{id:'ac_'+uid(),label,unit:typed,unitTyped:!!typed,rate:rate||'',stage:st,included:true};
   };
   if(Array.isArray(custom)&&custom.length){
-    agrCustomItems=custom.filter(c=>c.included!==false).map(c=>absorbCustom(c.label,c.unit,c.rate,c.stage)).filter(Boolean);
+    agrCustomItems=custom.filter(c=>c.included!==false).map(c=>absorbCustom(c.label,c.unit,c.rate,c.stage,c.unitTyped)).filter(Boolean);
   }else if(included&&included.length){
     agrCustomItems=included.map(l=>{
       const s=typeof l==='object'?l.label:l;
-      const unit=typeof l==='object'?(l.unit||'job'):'job';
+      const unit=typeof l==='object'?(l.unit||''):'';
       const rate=typeof l==='object'?(l.rate||''):'';
       const stage=typeof l==='object'?l.stage:null;
       if(!s)return null;
@@ -5533,23 +5572,29 @@ function applyAgrClauses(included,excluded,custom,notIncluded,scopeMeta,stageLab
         if(cat){set[cat.id]=true;if(agrNormLabel(s)!==agrNormLabel(cat.label))agrItemMeta[cat.id]={...(agrItemMeta[cat.id]||{}),label:s};}
         return null;
       }
-      return absorbCustom(s,unit,rate,stage);
+      return absorbCustom(s,unit,rate,stage,typeof l==='object'?l.unitTyped:false);
     }).filter(Boolean);
   }else{
     agrCustomItems=[];
   }
   if(Array.isArray(notIncluded)&&notIncluded.length){
-    agrNotIncluded=notIncluded.map(x=>({
-      key:x.id||x.key||('ni_'+uid()),
-      label:x.label||'',
-      rate:x.rate!=null?String(x.rate):'',
-      unit:x.unit||'job'
-    })).filter(x=>x.label);
+    agrNotIncluded=notIncluded.map(x=>{
+      const unit=agrTypedUnit(x.unit,x.unitTyped,x.id||x.key,x.label||'');
+      return {
+        key:x.id||x.key||('ni_'+uid()),
+        label:x.label||'',
+        rate:x.rate!=null?String(x.rate):'',
+        unit,
+        unitTyped:!!unit
+      };
+    }).filter(x=>x.label);
   }else if(Array.isArray(excluded)&&excluded.length){
     agrNotIncluded=excluded.map(lab=>{
       const s=typeof lab==='object'?lab.label:lab;
       const c=BOQ_SCOPE_ITEMS.find(x=>agrMatchLabel([s],x));
-      return {key:c?c.id:('ni_'+uid()),label:s,rate:(typeof lab==='object'?lab.rate:'')||'',unit:(typeof lab==='object'?lab.unit:c?.unit)||'job'};
+      const rawUnit=typeof lab==='object'?(lab.unit||''):'';
+      const unit=agrTypedUnit(rawUnit,typeof lab==='object'?lab.unitTyped:false,c?c.id:'',s);
+      return {key:c?c.id:('ni_'+uid()),label:s,rate:(typeof lab==='object'?lab.rate:'')||'',unit,unitTyped:!!unit};
     });
   }else{
     agrNotIncluded=[];
@@ -5625,7 +5670,7 @@ function iAgr(){
   setAgrPdfSecs(defaultAgrPdfSecs());
   sv('a-st','draft');sv('a-type','labour');sv('a-const-type','Grey Structure');
   sv('a-start-after','none');sv('a-prior-note','');sv('a-storeys','single');sv('a-plot-size','');
-  sv('agr-custom-unit','job');sv('agr-ni-unit','job');
+  sv('agr-custom-unit','');sv('agr-ni-unit','');
   const stg=e$('agr-custom-stage');if(stg){stg.value='grey';delete stg.dataset.touched;}
   agrCustomItems=[];agrItemMeta={};agrStageLabels={brown:'',grey:'',finishing:''};agrNotIncluded=[];agrScopeOrder=[];
   agrPaySched=defaultAgrPaySched();
@@ -8204,8 +8249,7 @@ async function pdfAgr(id){
     const used=new Set();
     const fmtItem=(lab,d0)=>{
       const d=d0||detMap[String(lab).toLowerCase()]||{};
-      let s=lab;
-      if(d.unit) s+=' ('+d.unit+')';
+      let s=agrPrintScopeItem(lab,d);
       if(d.rate) s+=' — '+d.rate;
       return s;
     };
@@ -8278,9 +8322,9 @@ async function pdfAgr(id){
         if(i+c>=niList.length)break;
         const it=niList[i+c];
         const lab=typeof it==='string'?it:(it.label||'');
-        const unit=(typeof it==='object'&&it.unit)?String(it.unit).trim():'';
         const rate=(typeof it==='object'&&it.rate)?String(it.rate).trim():'';
-        const hh=pdfDrawCellAt(doc,(i+c+1)+'. '+lab+(unit?' ('+unit+')':'')+(rate?' — '+rate:''),xs[c],y,colW,9);
+        const shown=agrPrintScopeItem(lab,typeof it==='object'?it:{label:lab});
+        const hh=pdfDrawCellAt(doc,(i+c+1)+'. '+shown+(rate?' — '+rate:''),xs[c],y,colW,9);
         rowH=Math.max(rowH,hh);
       }
       y+=rowH+1.2;
@@ -13789,7 +13833,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-09-v120';
+const APP_VERSION='2026-12-09-v121';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
