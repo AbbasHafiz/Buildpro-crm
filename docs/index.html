@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-08-v119">
+<meta name="app-version" content="2026-12-09-v120">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -289,6 +289,7 @@ label{font-size:var(--fs-xs);color:var(--mut);font-weight:600;text-transform:upp
 input,select,textarea{background:var(--bg);border:1px solid var(--bor);border-radius:10px;padding:13px 14px;color:var(--txt);font-size:var(--fs-md);font-family:'Inter',sans-serif;outline:none;transition:border-color .15s;width:100%;-webkit-appearance:none;appearance:none;}
 input[type="checkbox"],input[type="radio"]{-webkit-appearance:auto;appearance:auto;width:18px;height:18px;padding:0;border:none;background:none;flex-shrink:0;accent-color:var(--gold);cursor:pointer;}
 input:focus,select:focus,textarea:focus{border-color:var(--gold);}
+.list-q{margin:0 0 10px;}
 input::placeholder{color:var(--mut2);}
 textarea{resize:vertical;min-height:72px;}
 .urdu,.urdu-field{font-family:'Noto Nastaliq Urdu','Inter',serif;line-height:1.9;}
@@ -600,6 +601,7 @@ select option{background:var(--s2);}
         <div class="ftab" onclick="fInv('draft',this)">Draft</div>
       </div>
       <div style="font-size:var(--fs-xs);color:var(--mut);margin:-2px 0 10px;padding:0 2px">Tick cards to select several, then Archive or Delete from the bar.</div>
+      <input id="q-inv" class="list-q" type="search" placeholder="Search client, project, amount" oninput="renderInv()" autocomplete="off" enterkeyhint="search">
       <div class="card-list" id="list-inv"></div>
     </div>
 
@@ -611,6 +613,7 @@ select option{background:var(--s2);}
         <div class="ftab" onclick="fEst('sent',this)">Sent</div>
         <div class="ftab" onclick="fEst('approved',this)">Approved</div>
       </div>
+      <input id="q-est" class="list-q" type="search" placeholder="Search client, project, amount" oninput="renderEst()" autocomplete="off" enterkeyhint="search">
       <div class="card-list" id="list-est"></div>
     </div>
 
@@ -625,6 +628,7 @@ select option{background:var(--s2);}
         <div class="stat"><div class="stat-lbl">Total In</div><div class="stat-val" id="pay-in">0</div><div class="stat-unit">PKR received</div></div>
         <div class="stat"><div class="stat-lbl">Total Out</div><div class="stat-val" id="pay-out">0</div><div class="stat-unit">PKR paid</div></div>
       </div>
+      <input id="q-pay" class="list-q" type="search" placeholder="Search name, project, amount" oninput="renderPay()" autocomplete="off" enterkeyhint="search">
       <!-- Per-project payment summary buttons -->
       <div id="pay-proj-summary"></div>
       <div id="list-pay"></div>
@@ -642,6 +646,7 @@ select option{background:var(--s2);}
         <div class="ftab" onclick="fSub('unpaid',this)">Unpaid</div>
       </div>
       <div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:10px;padding:0 2px" id="sub-filter-hint">Tick a sub-contractor or payment lines to delete several at once</div>
+      <input id="q-sub" class="list-q" type="search" placeholder="Search name, project, amount" oninput="renderSub()" autocomplete="off" enterkeyhint="search">
       <div id="list-sub"></div>
     </div>
 
@@ -654,6 +659,7 @@ select option{background:var(--s2);}
         <div class="ftab" onclick="fProj('Finishing',this)">Finishing</div>
         <div class="ftab" onclick="fProj('Completed',this)">Completed</div>
       </div>
+      <input id="q-proj" class="list-q" type="search" placeholder="Search name, client, amount" oninput="renderProj()" autocomplete="off" enterkeyhint="search">
       <div id="list-proj"></div>
     </div>
 
@@ -672,18 +678,26 @@ select option{background:var(--s2);}
         <div class="stat"><div class="stat-lbl">Net Balance</div><div class="stat-val" id="led-net">0</div><div class="stat-unit">PKR</div></div>
         <div class="stat"><div class="stat-lbl">Sub-Con Paid</div><div class="stat-val" id="led-sub">0</div><div class="stat-unit">PKR</div></div>
       </div>
+      <input id="q-led" class="list-q" type="search" placeholder="Search project, description, amount" oninput="renderLedger()" autocomplete="off" enterkeyhint="search">
       <div id="list-ledger"></div>
     </div>
 
     <!-- AGREEMENTS -->
-    <div class="pg" id="pg-agr"><div class="card-list" id="list-agr"></div></div>
+    <div class="pg" id="pg-agr">
+      <input id="q-agr" class="list-q" type="search" placeholder="Search client, project, amount" oninput="renderAgr()" autocomplete="off" enterkeyhint="search">
+      <div class="card-list" id="list-agr"></div>
+    </div>
 
     <!-- CLIENTS -->
-    <div class="pg" id="pg-cli"><div class="card-list" id="list-cli"></div></div>
+    <div class="pg" id="pg-cli">
+      <input id="q-cli" class="list-q" type="search" placeholder="Search name, phone, city" oninput="renderCli()" autocomplete="off" enterkeyhint="search">
+      <div class="card-list" id="list-cli"></div>
+    </div>
 
     <!-- ARCHIVE (soft-hidden records) -->
     <div class="pg" id="pg-archive">
       <div style="font-size:var(--fs-xs);color:var(--mut);margin:0 0 12px;padding:0 2px;line-height:1.55">Archived records stay saved but hidden from normal lists. Restore to bring them back, or Delete permanently.</div>
+      <input id="q-arch" class="list-q" type="search" placeholder="Search archived records" oninput="renderArchive()" autocomplete="off" enterkeyhint="search">
       <div id="list-archive"></div>
     </div>
 
@@ -701,6 +715,7 @@ select option{background:var(--s2);}
           <div class="ftab" onclick="fTask('inprogress',this)">In Progress</div>
           <div class="ftab" onclick="fTask('done',this)">Done</div>
         </div>
+        <input id="q-tasks" class="list-q" type="search" placeholder="Search task, project, person" oninput="renderTasks()" autocomplete="off" enterkeyhint="search">
         <div id="list-tasks"></div>
       </div>
       <div id="tasks-pane-jobs" style="display:none">
@@ -714,6 +729,7 @@ select option{background:var(--s2);}
         <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
           <button class="btn btn-gold btn-sm" style="padding:7px 14px;font-size:var(--fs-sm)" onclick="iWorkOrder();O('sh-workorder')">+ Assign Job</button>
         </div>
+        <input id="q-jobs" class="list-q" type="search" placeholder="Search job, worker, project" oninput="renderWorkOrders()" autocomplete="off" enterkeyhint="search">
         <div id="list-workorders"></div>
       </div>
     </div>
@@ -733,6 +749,7 @@ select option{background:var(--s2);}
         <button class="btn btn-gold btn-sm" style="padding:7px 14px;font-size:var(--fs-sm)" onclick="openDehari(dhPageFilter==='all'?'':dhPageFilter)">+ Day</button>
       </div>
       <div class="ftabs" id="dh-proj-filters"></div>
+      <input id="q-dehari" class="list-q" type="search" placeholder="Search name, project, amount" oninput="renderDehari()" autocomplete="off" enterkeyhint="search">
       <div id="dh-people"></div>
       <div id="list-dehari"></div>
     </div>
@@ -745,6 +762,7 @@ select option{background:var(--s2);}
           <div class="ftab on" id="cc-tab-saved" onclick="ccShowList('saved')">Saved</div>
           <div class="ftab" id="cc-tab-archive" onclick="ccShowList('archive')">Archive</div>
         </div>
+        <input id="q-covered" class="list-q" type="search" placeholder="Search project or amount" oninput="ccRenderList()" autocomplete="off" enterkeyhint="search">
         <div class="card-list" id="cc-list"></div>
       </div>
       <div id="cc-form-view" style="display:none">
@@ -946,6 +964,7 @@ select option{background:var(--s2);}
         <div class="ftab" onclick="fExp('other',this)">Other</div>
       </div>
       <div style="font-size:var(--fs-xs);color:var(--mut);margin:-2px 0 10px;padding:0 2px">Tick items to sum, export PDF, archive, or delete several at once.</div>
+      <input id="q-exp" class="list-q" type="search" placeholder="Search name, project, amount" oninput="renderExp()" autocomplete="off" enterkeyhint="search">
       <div id="list-exp"></div>
       <div id="exp-select-bar" style="display:none;position:fixed;left:12px;right:12px;bottom:calc(72px + var(--safe-b));z-index:55;background:var(--s2);border:1px solid var(--bor2);border-radius:14px;padding:11px 13px;box-shadow:0 10px 32px rgba(0,0,0,.55)">
         <div style="display:flex;flex-direction:column;gap:9px">
@@ -3816,8 +3835,10 @@ function countArchived(){
 function renderArchive(){
   const el=e$('list-archive');if(!el)return;
   const n=countArchived();
+  const qArch=listQ('q-arch');
   const sections=ARCHIVE_STORES.map(store=>{
-    const rows=(D[store]||[]).filter(isArchived).sort((a,b)=>(b.archivedAt||b.updatedAt||'').localeCompare(a.archivedAt||a.updatedAt||''));
+    let rows=(D[store]||[]).filter(isArchived).sort((a,b)=>(b.archivedAt||b.updatedAt||'').localeCompare(a.archivedAt||a.updatedAt||''));
+    if(qArch)rows=rows.filter(r=>listHit(qArch,[archiveLabel(store,r),archiveSubline(store,r),ARCHIVE_LABELS[store],String(r.archivedAt||'').slice(0,10)]));
     if(!rows.length)return'';
     const gid='arch-grp-'+store;
     const open=!collapsedGroups[gid];
@@ -3846,7 +3867,8 @@ function renderArchive(){
     el.innerHTML='<div class="empty"><div class="empty-i">📦</div><div class="empty-t">No archived records.<br>Use Archive on a card instead of Delete to keep it here.</div></div>';
     return;
   }
-  el.innerHTML=`<div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:10px">${htmlEsc(n)} archived record${htmlEsc(n===1?'':'s')}</div>`+sections;
+  if(!sections){el.innerHTML=listNone();return;}
+  el.innerHTML=(qArch?'':`<div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:10px">${htmlEsc(n)} archived record${htmlEsc(n===1?'':'s')}</div>`)+sections;
 }
 
 // ════ HELPERS ════
@@ -6463,12 +6485,40 @@ function renderUnpaidSuppliers(){
     </div>`).join('')+(rows.length>8?`<div style="font-size:var(--fs-xs);color:var(--mut);padding-top:8px">+${htmlEsc(rows.length-8)} more — open Expenses</div>`:'');
 }
 
+// ════ LIST SEARCH ════
+// The field stays outside the list, so typing does not rebuild the input or move the cursor.
+// Search runs after the screen's own filters and after active/live rows, so archived records stay off the main lists.
+function listQ(id){
+  const el=document.getElementById(id);
+  return el?String(el.value||'').trim().toLowerCase():'';
+}
+function listHit(q,parts){
+  if(!q)return true;
+  const hay=(parts||[]).filter(v=>v!=null&&v!==false&&v!=='').map(v=>String(v)).join(' ').toLowerCase();
+  if(hay.includes(q))return true;
+  const q2=q.replace(/[,\s]/g,'');
+  if(!q2||q2===q)return false;
+  return hay.replace(/[,\s]/g,'').includes(q2);
+}
+function listNone(){
+  return '<div class="empty"><div class="empty-t">No matches.</div></div>';
+}
+function listNarrow(id,rows,partsOf){
+  const q=listQ(id);
+  if(!q)return {q,rows,missed:false};
+  const next=(rows||[]).filter(r=>listHit(q,partsOf(r)));
+  return {q,rows:next,missed:!!(rows&&rows.length)&&!next.length};
+}
+
 // ════ RENDER INVOICES ════
 function renderInv(){
   const el=e$('list-inv');let rows=fInvF==='all'?activeRows(D.invoices):activeRows(D.invoices).filter(r=>r.status===fInvF);
   rows=[...rows].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
-  if(!rows.length){el.innerHTML=`<div class="empty"><div class="empty-i">🧾</div><div class="empty-t">No invoices${htmlEsc(fInvF!=='all'?' with status "'+fInvF+'"':' yet')}</div></div>`;updateListSelBar();return;}
   const typeLabel={standard:'Standard',labour:'Labour',progress:'Progress Billing',material:'Material'};
+  const found=listNarrow('q-inv',rows,r=>[r.num,typeLabel[r.invType||'standard'],r.clientName,r.projectName,r.period,r.status,fmt(r.total),r.total,r.due]);
+  if(!rows.length){el.innerHTML=`<div class="empty"><div class="empty-i">🧾</div><div class="empty-t">No invoices${htmlEsc(fInvF!=='all'?' with status "'+fInvF+'"':' yet')}</div></div>`;updateListSelBar();return;}
+  if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
+  rows=found.rows;
   el.innerHTML=rows.map(r=>`<div class="card">
     <div class="card-top">${selBox('inv',r.id,'invoices')}<div style="flex:1;min-width:0"><div class="card-num">${htmlEsc(r.num)} · <span style="color:var(--mut)">${htmlEsc(typeLabel[r.invType||'standard']||'Standard')}</span></div><div class="card-nm">${htmlEsc(r.clientName)}</div><div class="card-sub">${htmlEsc(r.projectName||'—')} ${htmlEsc(r.period?'· '+r.period:'')}</div></div>${bdg(r.status)}</div>
     <div class="card-mid"><div class="card-amt">PKR ${fmt(r.total)}</div><div class="card-date">Due: ${htmlEsc(r.due||'—')}</div></div>
@@ -6487,8 +6537,11 @@ function renderInv(){
 function renderEst(){
   const el=e$('list-est');let rows=fEstF==='all'?activeRows(D.estimates):activeRows(D.estimates).filter(r=>r.status===fEstF);
   rows=[...rows].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
-  if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">📊</div><div class="empty-t">No estimates yet</div></div>';updateListSelBar();return;}
   const structLbl={brown:'Brown',grey:'Grey',finishing:'Finishing'};
+  const found=listNarrow('q-est',rows,r=>[r.num,structLbl[r.structure],r.clientName,r.projectName,r.status,fmt(r.total),r.total,r.date]);
+  if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">📊</div><div class="empty-t">No estimates yet</div></div>';updateListSelBar();return;}
+  if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
+  rows=found.rows;
   el.innerHTML=rows.map(r=>{
     const inc=(r.inclusions||[]).length;const exc=Array.isArray(r.exclusions)?r.exclusions.length:0;
     const st=structLbl[r.structure]||'';
@@ -6547,12 +6600,16 @@ function renderPay(){
 
   // Per-project payment summary
   const pps=e$('pay-proj-summary');
-  if(pps&&activeRows(D.projects).length){
-    pps.innerHTML='<div style="font-size:var(--fs-xs);color:var(--mut);text-transform:uppercase;letter-spacing:.8px;font-weight:700;margin-bottom:8px">Project Payment Summary</div>'+
-    activeRows(D.projects).map(p=>{
+  const qPay=listQ('q-pay');
+  let paySummaryHit=false;
+  if(pps){
+    const cards=activeRows(D.projects).map(p=>{
       const rec=sumCpays(p.id,'contract');
       const sub=liveSubpays().filter(x=>x.projectId===p.id).reduce((s,x)=>s+spayPaidAmt(x),0);
       const cli=D.clients.find(x=>x.id===p.clientId);
+      const rem=(p.value||0)-rec;
+      if(!listHit(qPay,[p.name,cli&&cli.name,p.loc,fmt(rec),rec,fmt(sub),sub,fmt(rem),rem,fmt(p.value),p.value]))return '';
+      paySummaryHit=true;
       return`<div style="background:var(--s1);border:1px solid var(--bor);border-radius:var(--r);padding:12px 14px;margin-bottom:8px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
           <div>
@@ -6574,12 +6631,13 @@ function renderPay(){
             <div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px">Sub-Con Paid</div>
           </div>
           <div style="background:var(--s2);border-radius:8px;padding:8px;text-align:center">
-            <div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:${htmlEsc((p.value||0)-rec>0?'var(--gold)':(p.value||0)-rec<0?'var(--red)':'var(--grn)')}">${fmt((p.value||0)-rec)}</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-sm);color:${htmlEsc(rem>0?'var(--gold)':rem<0?'var(--red)':'var(--grn)')}">${fmt(rem)}</div>
             <div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px">Remaining</div>
           </div>
         </div>
       </div>`;
     }).join('');
+    pps.innerHTML=cards?'<div style="font-size:var(--fs-xs);color:var(--mut);text-transform:uppercase;letter-spacing:.8px;font-weight:700;margin-bottom:8px">Project Payment Summary</div>'+cards:'';
   }
 
   const el=e$('list-pay');
@@ -6587,7 +6645,18 @@ function renderPay(){
   if(fPayF==='all')rows=[...liveCpays().map(p=>({...p,dir:'in'})),...liveSubpays().map(p=>({...p,dir:'out'}))];
   else if(fPayF==='in')rows=liveCpays().map(p=>({...p,dir:'in'}));
   else rows=liveSubpays().map(p=>({...p,dir:'out'}));
-  if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">💳</div><div class="empty-t">No payments yet</div></div>';updateListSelBar();return;}
+  const payBase=rows.length;
+  if(qPay)rows=rows.filter(p=>{
+    const isIn=p.dir==='in';
+    const got=isIn?cpayResolved(p):null;
+    const name=isIn?(got&&got.ok?got.clientName:(p.clientName||'')):(p.subconName||'');
+    const proj=isIn?(got&&got.projectName)||projectDisplayName(p.projectId,p.projectName):projectDisplayName(p.projectId,p.projectName);
+    return listHit(qPay,[name,proj,p.milestone,p.phase,p.method,p.invoiceRef,fmt(p.amount),p.amount,isIn?'Received':'Paid']);
+  });
+  if(!rows.length){
+    el.innerHTML=(qPay&&!paySummaryHit)?listNone():(!qPay&&!payBase?'<div class="empty"><div class="empty-i">💳</div><div class="empty-t">No payments yet</div></div>':'');
+    updateListSelBar();return;
+  }
   // Received payments use the project's client. A client that disagrees with the project
   // stays in its own group and is not counted under either party.
   const clientOf=p=>{
@@ -7254,10 +7323,13 @@ function renderSubWork(){
   const allPays=liveSubpays();
   const keptHtml=workSpendKeptSectionHtml(workSpendKeptAndLabour(allPays).kept);
   if(!ordered.length&&!allPays.length){el.innerHTML=keptHtml+'<div class="empty"><div class="empty-i">👷</div><div class="empty-t">No sub-contractors yet</div></div>';updateListSelBar();return;}
+  const qSub=listQ('q-sub');
   const projects=workSpendProjects(allPays);
   const projectHtml=projects.map(pg=>{
     const paid=pg.pays.reduce((sum,p)=>sum+spayPaidAmt(p),0);
     const due=pg.pays.reduce((sum,p)=>sum+spayDueAmt(p),0);
+    const payBits=pg.pays.map(p=>[p.subconName,p.phase,p.projectName,fmt(p.amount),p.amount].join(' ')).join(' ');
+    if(!listHit(qSub,[pg.projName,fmt(paid),paid,fmt(due),due,payBits]))return '';
     const split=workSpendKeptAndLabour(pg.pays);
     const id='subw-proj-'+pg.pid;
     const open=!collapsedGroups[id];
@@ -7279,6 +7351,7 @@ function renderSubWork(){
     const totalDue=allPaysRaw.reduce((t,p)=>t+spayDueAmt(p),0);
     const totalContract=subconContractTotal(s);
     const rem=totalContract>0?(totalContract-totalPaid):0;
+    if(!listHit(qSub,[s.name,s.trade,s.phone,fmt(totalPaid),totalPaid,fmt(totalContract),totalContract,fmt(Math.abs(rem)),fmt(totalDue),totalDue]))return '';
     const remClr=rem>0?'var(--gold)':rem<0?'var(--red)':'var(--grn)';
     const pct=totalContract>0?Math.min(100,Math.round(totalPaid/totalContract*100)):0;
     const gid='subw-grp-'+s.id;
@@ -7315,6 +7388,7 @@ function renderSubWork(){
   }).join('');
   const projHead=projectHtml?'<div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:0 0 6px">By project · tap a labour or rental sum for the lines</div>':'';
   const subHead=subHtml?'<div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:4px 0 6px">Contractors · remaining</div>':'';
+  if(qSub&&!projectHtml&&!subHtml){el.innerHTML=listNone();updateListSelBar();return;}
   el.innerHTML=(keptHtml+projHead+projectHtml+subHead+subHtml)||'<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">No sub-contractors yet</div></div>';
   updateListSelBar();
 }
@@ -7330,15 +7404,20 @@ function renderSub(){
     if(subFilter==='unpaid')return spayHasDue(p);
     return true;
   };
+  const qSub=listQ('q-sub');
+  let passedFilter=false;
   const html=ordered.map(s=>{
     const allPaysRaw=liveSubpays().filter(p=>p.subconId===s.id);
     const allPays=allPaysRaw.filter(matchFilter);
     if(subFilter!=='all'&&!allPays.length)return'';
+    passedFilter=true;
     const totalPaid=allPaysRaw.reduce((t,p)=>t+spayPaidAmt(p),0);
     const totalDue=allPaysRaw.reduce((t,p)=>t+spayDueAmt(p),0);
     const totalContract=subconContractTotal(s);
     // Signed: paid over contract → negative remaining (until contract raised / more funds in)
     const rem=totalContract>0?(totalContract-totalPaid):0;
+    const payBits=allPaysRaw.map(p=>[p.phase,projectDisplayName(p.projectId,p.projectName),fmt(p.amount),p.amount,fmt(spayPaidAmt(p))].join(' ')).join(' ');
+    if(!listHit(qSub,[s.name,s.trade,s.phone,fmt(totalPaid),totalPaid,fmt(totalDue),totalDue,fmt(totalContract),totalContract,fmt(Math.abs(rem)),payBits]))return'';
     const remClr=rem>0?'var(--gold)':rem<0?'var(--red)':'var(--grn)';
     const pct=totalContract>0?Math.min(100,Math.round(totalPaid/totalContract*100)):0;
     const projIds=[...new Set(allPays.filter(p=>p.projectId).map(p=>p.projectId))];
@@ -7428,7 +7507,7 @@ function renderSub(){
     </div>`;
     return collapsibleSection(gid,header,body,open);
   }).filter(Boolean).join('');
-  el.innerHTML=html||'<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">No matching payments for this filter</div></div>';
+  el.innerHTML=html||(qSub&&passedFilter?listNone():'<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">No matching payments for this filter</div></div>');
   updateListSelBar();
 }
 
@@ -7438,7 +7517,14 @@ function renderAgr(){
   const agrs=activeRows(D.agreements);
   if(!agrs.length){el.innerHTML='<div class="empty"><div class="empty-i">✍️</div><div class="empty-t">No agreements yet</div></div>';updateListSelBar();return;}
   const typeLbl={labour:'Labour Rate',material:'With Material',costpct:'Cost to Cost %',lump:'Lump Sum',phase:'Phase-wise',other:'Other'};
-  const agrRows=[...agrs].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
+  let agrRows=[...agrs].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
+  const found=listNarrow('q-agr',agrRows,r=>{
+    const typeShow=(r.agrTypeCustom||typeLbl[r.agrType]||r.agrType||'');
+    const money=r.agrType==='costpct'?(r.rate!=null?r.rate+'%':''):fmt(r.value);
+    return [r.num,typeShow,r.clientName,r.projectName,r.status,money,r.value,r.rate,r.date];
+  });
+  if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
+  agrRows=found.rows;
   el.innerHTML=agrRows.map(r=>{
     const inc=(r.inclusions||[]).length;const exc=Array.isArray(r.exclusions)?r.exclusions.length:0;
     const typeShow=(r.agrTypeCustom||typeLbl[r.agrType]||r.agrType||'—');
@@ -7460,7 +7546,9 @@ function renderCli(){
   const el=e$('list-cli');if(!el)return;
   const clis=activeRows(D.clients);
   if(!clis.length){el.innerHTML='<div class="empty"><div class="empty-i">👤</div><div class="empty-t">No clients yet.<br>Tap + to add your first client.</div></div>';return;}
-  el.innerHTML=clis.map(r=>`<div class="card">
+  const found=listNarrow('q-cli',clis,r=>[r.name,r.phone,r.city,r.cnic,r.email,r.addr]);
+  if(found.missed){el.innerHTML=listNone();return;}
+  el.innerHTML=found.rows.map(r=>`<div class="card">
     <div class="card-top">
       <div>
         <div class="card-nm">${htmlEsc(r.name)}</div>
@@ -8433,7 +8521,10 @@ function renderTasks(){
   const tasks=activeRows(D.tasks||[]);
   let rows=taskFilter==='all'?tasks:tasks.filter(r=>r.status===taskFilter);
   rows=[...rows].sort((a,b)=>((b.due||b.start||'')+(b.createdAt||'')).localeCompare((a.due||a.start||'')+(a.createdAt||'')));
+  const found=listNarrow('q-tasks',rows,r=>[r.title,r.projectName,r.assign,r.notes,r.status,r.priority,r.start,r.due]);
   if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">📋</div><div class="empty-t">No tasks yet.<br>Tap + to add a task.</div></div>';updateListSelBar();return;}
+  if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
+  rows=found.rows;
   const statusColor={pending:'var(--gold)',inprogress:'var(--blu)',done:'var(--grn)',blocked:'var(--red)'};
   const priorityIcon={high:'🔴',medium:'🟡',low:'🟢'};
   el.innerHTML=rows.map(r=>`<div class="card" style="border-left:3px solid ${htmlEsc(statusColor[r.status]||'var(--bor)')}">
@@ -8847,12 +8938,15 @@ function setWorkOrderStatus(id,status){
 function renderWorkOrders(){
   const el=e$('list-workorders');if(!el)return;
   const rows=activeRows(D.workorders||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  const filtered=woFilter==='all'?rows:rows.filter(r=>(r.status||'assigned')===woFilter);
+  let filtered=woFilter==='all'?rows:rows.filter(r=>(r.status||'assigned')===woFilter);
+  const found=listNarrow('q-jobs',filtered,r=>[r.num,r.title,r.workerName,r.subconName,r.projectName,r.area,r.trade,woTradeLabel(r.trade,'both'),r.whatToDo,r.changes,r.status]);
   if(!filtered.length){
     el.innerHTML='<div class="empty"><div class="empty-i">👷</div><div class="empty-t">No worker jobs yet.<br>Tap + Assign Job · کام کا حکم دیں</div></div>';
     updateListSelBar();
     return;
   }
+  if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
+  filtered=found.rows;
   const stColor={assigned:'var(--gold)',inprogress:'var(--blu)',done:'var(--grn)',cancelled:'var(--red)'};
   const stLabel={assigned:'Assigned · دے دیا',inprogress:'In Progress · جاری',done:'Done · مکمل',cancelled:'Cancelled · منسوخ'};
   const prIcon={urgent:'🔴',high:'🟠',normal:'🟢'};
@@ -9453,21 +9547,28 @@ function renderExp(){
   const expsFiltered=expFilter==='all'?modeExps:expFilter==='unpaid'?modeExps.filter(r=>isOwnerMode&&r.fundedBy==='onbehalf'?rst(r)!=='paid':expHasDue(r)):expFilter==='paid'?modeExps.filter(r=>isOwnerMode&&r.fundedBy==='onbehalf'?rst(r)==='paid':expIsFullyPaid(r)):modeExps.filter(r=>r.cat===expFilter);
   // Sub-con payments on contractor tab: All shows everything; Paid/Unpaid filter by status; labour shows all.
   const showSubpays=!isOwnerMode&&(expFilter==='all'||expFilter==='paid'||expFilter==='unpaid'||expFilter==='labour');
-  const subpaysFiltered=showSubpays
+  let subpaysFiltered=showSubpays
     ?(expFilter==='paid'?allSubpays.filter(spayIsFullyPaid)
       :expFilter==='unpaid'?allSubpays.filter(spayHasDue)
       :allSubpays)
     :[];
   // Contractor-borne dehari is spent. Owner-borne dehari is not, and never appears on this list.
   const showDehari=!isOwnerMode&&(expFilter==='all'||expFilter==='paid'||expFilter==='labour');
-  const dhForList=showDehari?liveDehari().filter(r=>(r.borneBy||'contractor')==='contractor'):[];
+  let dhForList=showDehari?liveDehari().filter(r=>(r.borneBy||'contractor')==='contractor'):[];
   let rows=expsFiltered;
+  const qExp=listQ('q-exp');
+  if(qExp){
+    rows=rows.filter(r=>listHit(qExp,[r.desc,r.cat,r.projectName,r.paidTo,r.notes,fmt(r.amount),r.amount,fmt(expPaidAmt(r))]));
+    subpaysFiltered=subpaysFiltered.filter(p=>listHit(qExp,[p.subconName,p.phase,p.projectName,fmt(p.amount),p.amount,fmt(spayPaidAmt(p))]));
+    dhForList=dhForList.filter(r=>listHit(qExp,[r.projectName,r.work,dhCrewText(r),r.date,fmt(dehariAmt(r)),dehariAmt(r)]));
+  }
+  const personal=!isOwnerMode?personalSectionHtml(qExp):'';
   const catIcon={material:'🧱',labour:'👷',equipment:'🔧',transport:'🚚',utility:'💡',other:'📦'};
   if(!rows.length&&!subpaysFiltered.length&&!dhForList.length){
-    el.innerHTML=(isOwnerMode
+    el.innerHTML=qExp?(personal||listNone()):((isOwnerMode
       ?'<div class="empty"><div class="empty-i">💰</div><div class="empty-t">No owner spending yet.<br>Tap + to add an expense.</div></div>'
       :'<div class="empty"><div class="empty-i">💰</div><div class="empty-t">No contractor spending yet.<br>Tap + to add an expense, a sub-con payment, or contractor dehari.</div></div>')
-      +(!isOwnerMode?personalSectionHtml():'');
+      +personal);
     updateExpSelectBar();
     return;
   }
@@ -9767,7 +9868,7 @@ function renderExp(){
       ${cashBlock}${rowsHtml}${footer}
     </div>`;
     return collapsibleSection(gid,header,body,open);
-  }).join('')+(!isOwnerMode?personalSectionHtml():'');
+  }).join('')+personal;
   updateExpSelectBar();
 }
 
@@ -9912,8 +10013,12 @@ function markPersonalRepaid(id){
   r.status='repaid';r.updatedAt=new Date().toISOString();
   sched();renderExp();toast('Marked repaid ✅','info');
 }
-function personalSectionHtml(){
-  const rows=activeRows(D.personals||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+function personalSectionHtml(q){
+  let rows=activeRows(D.personals||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(q){
+    rows=rows.filter(r=>listHit(q,[r.subconName,r.spentOn,r.projectName,r.notes,r.method,r.date,fmt(r.amount),r.amount,r.type]));
+    if(!rows.length)return '';
+  }
   const loans=rows.filter(r=>r.type==='subloan');
   const draws=rows.filter(r=>r.type==='draw');
   const owed=loans.reduce((s,r)=>s+persBalance(r),0);
@@ -11569,12 +11674,12 @@ function dehariRoleRollup(rows){
 function renderDehari(){
   const el=e$('list-dehari');if(!el)return;
   const all=liveDehari();
-  const rows=dhPageFilter==='all'?all:all.filter(r=>r.projectId===dhPageFilter);
+  const base=dhPageFilter==='all'?all:all.filter(r=>r.projectId===dhPageFilter);
   const set=(id,v)=>{const x=e$(id);if(x)x.textContent=fmt(v);};
-  set('dh-stat-all',rows.reduce((s,r)=>s+dehariAmt(r),0));
-  set('dh-stat-con',rows.filter(r=>(r.borneBy||'contractor')==='contractor').reduce((s,r)=>s+dehariAmt(r),0));
-  set('dh-stat-own',rows.filter(r=>(r.borneBy||'contractor')==='owner').reduce((s,r)=>s+dehariAmt(r),0));
-  const roll=dehariRoleRollup(rows);
+  set('dh-stat-all',base.reduce((s,r)=>s+dehariAmt(r),0));
+  set('dh-stat-con',base.filter(r=>(r.borneBy||'contractor')==='contractor').reduce((s,r)=>s+dehariAmt(r),0));
+  set('dh-stat-own',base.filter(r=>(r.borneBy||'contractor')==='owner').reduce((s,r)=>s+dehariAmt(r),0));
+  const roll=dehariRoleRollup(base);
   const rs=e$('dh-role-sum');
   if(rs)rs.textContent=roll.length?roll.map(x=>x.role+' '+x.peopleDays+' person-days · PKR '+fmt(x.amount)).join('   ·   '):'No dehari in this view yet.';
   const filters=e$('dh-proj-filters');
@@ -11585,8 +11690,11 @@ function renderDehari(){
   }
   const pdfBtn=e$('dh-pdf-btn');
   if(pdfBtn)pdfBtn.textContent=dhPageFilter==='all'?'⬇ PDF each project':'⬇ PDF';
+  const qDh=listQ('q-dehari');
+  const rows=qDh?base.filter(r=>listHit(qDh,[r.date,r.projectName,r.work,dhCrewText(r),dehariDaysLabel(r),r.borneBy==='owner'?'Owner':'Contractor',fmt(dehariAmt(r)),dehariAmt(r)])):base;
   const advs=dehariAdvances(dhPageFilter==='all'?'':dhPageFilter);
-  const people=dehariPeople(rows,advs);
+  const peopleAll=dehariPeople(base,advs);
+  const people=qDh?peopleAll.filter(p=>listHit(qDh,[p.name,dhRoleLabel(p.role),p.projectName,fmt(p.earned),fmt(p.advance),fmt(p.net),p.earned,p.advance,p.net])):peopleAll;
   const pe=e$('dh-people');
   if(pe){
     pe.innerHTML=people.length?`<div class="card" style="margin-bottom:10px">
@@ -11610,9 +11718,9 @@ function renderDehari(){
           </div>
         </div>`;
       }).join('')}
-    </div>`:'<div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:8px">Put a mistri or mazdoor name on the day. Their total is dehari minus any advance.</div>';
+    </div>`:(qDh&&peopleAll.length?'': '<div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:8px">Put a mistri or mazdoor name on the day. Their total is dehari minus any advance.</div>');
   }
-  if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No dehari days yet.<br>Tap + Day and name each mistri or mazdoor.</div></div>';return;}
+  if(!rows.length){el.innerHTML=(qDh&&base.length)?listNone():'<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No dehari days yet.<br>Tap + Day and name each mistri or mazdoor.</div></div>';return;}
   const byProj=[];
   rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).forEach(r=>{
     let g=byProj.find(x=>x.pid===r.projectId);
@@ -12123,7 +12231,14 @@ function ccRenderList(){
       :'<div class="empty"><div class="empty-i">📐</div><div class="empty-t">No saved calculators yet.<br>Tap + to add one for the current project.</div></div>';
     return;
   }
-  el.innerHTML=rows.map(p=>{
+  const qCc=listQ('q-covered');
+  const shown=qCc?rows.filter(p=>{
+    const calc=ccCompute(p.covered||{});
+    const showRem=calc.discountApplied>0||calc.received>0;
+    return listHit(qCc,[p.name,fmt(calc.moneyTotal),calc.moneyTotal,showRem?fmt(calc.remaining):'',showRem?calc.remaining:'']);
+  }):rows;
+  if(!shown.length){el.innerHTML=listNone();return;}
+  el.innerHTML=shown.map(p=>{
     const calc=ccCompute(p.covered||{});
     const showRem=calc.discountApplied>0||calc.received>0;
     const id=jsq(p.id);
@@ -12474,6 +12589,12 @@ function renderProj(){
   const el=e$('list-proj');if(!el)return;
   let rows=projFilter==='all'?activeRows(D.projects):activeRows(D.projects).filter(r=>r.phase===projFilter);
   if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">🏗</div><div class="empty-t">No projects yet.<br>Tap + to add.</div></div>';return;}
+  const found=listNarrow('q-proj',rows,p=>{
+    const cli=D.clients.find(x=>x.id===p.clientId);
+    return [p.name,p.loc,p.plot,p.phase,cli&&cli.name,cli&&cli.phone,fmt(p.value),p.value,p.start,p.end];
+  });
+  if(found.missed){el.innerHTML=listNone();return;}
+  rows=found.rows;
   el.innerHTML=rows.map(p=>{
     const cli=D.clients.find(x=>x.id===p.clientId);
     // Only count contract payments toward received (not misc advances)
@@ -12692,11 +12813,14 @@ function renderLedger(){
   ].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 
   if(!txns.length){el.innerHTML='<div class="empty"><div class="empty-i">📒</div><div class="empty-t">No transactions for this side yet</div></div>';return;}
+  const view=listNarrow('q-led',txns,t=>[t.project,t.desc,t.type,t.date,fmt(t.amount),t.amount]);
+  if(view.missed){el.innerHTML=listNone();return;}
+  const shown=view.rows;
   const projects=[];
-  txns.forEach(t=>{if(!projects.some(g=>g.key===t.projectKey))projects.push({key:t.projectKey,name:t.project||'General'});});
+  shown.forEach(t=>{if(!projects.some(g=>g.key===t.projectKey))projects.push({key:t.projectKey,name:t.project||'General'});});
   // Groups appear in newest-txn-first order (txns already sorted); keep rows newest→oldest within.
   el.innerHTML=projects.map(proj=>{
-    const ptxns=txns.filter(t=>t.projectKey===proj.key)
+    const ptxns=shown.filter(t=>t.projectKey===proj.key)
       .slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     const pIn=ptxns.filter(t=>t.dir==='in').reduce((s,t)=>s+t.amount,0);
     const pOut=ptxns.filter(t=>t.dir==='out'&&!t.pending).reduce((s,t)=>s+t.amount,0);
@@ -13665,7 +13789,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-08-v119';
+const APP_VERSION='2026-12-09-v120';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
