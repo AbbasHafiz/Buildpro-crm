@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-09-v121">
+<meta name="app-version" content="2026-12-13-v122">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -734,6 +734,24 @@ select option{background:var(--s2);}
       </div>
     </div>
 
+    <!-- TIME -->
+    <div class="pg" id="pg-time">
+      <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Log hours on a project: the date, how long, and a short note of what was done. Hours can include a decimal, such as 1.5.</div>
+      <div class="stats2" style="margin-bottom:10px">
+        <div class="stat" style="grid-column:1/-1">
+          <div class="stat-lbl" id="tm-total-lbl">All projects</div>
+          <div class="stat-val" id="tm-total" style="color:var(--gold)">0</div>
+          <div class="stat-unit">hours</div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+        <button class="btn btn-gold btn-sm" type="button" style="padding:7px 14px;font-size:var(--fs-sm)" onclick="openTime(tmFilter==='all'?'':tmFilter)">+ Track</button>
+      </div>
+      <div class="ftabs" id="tm-proj-filters"></div>
+      <input id="q-time" class="list-q" type="search" placeholder="Search project or note" oninput="renderTime()" autocomplete="off" enterkeyhint="search">
+      <div id="list-time"></div>
+    </div>
+
     <!-- DEHARI -->
     <div class="pg" id="pg-dehari">
       <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Name each mistri and mazdoor, and enter days on that person. Someone who takes off has fewer days. A row is count × rate × those days. An advance is subtracted from that person's total. PDF is one file per project.</div>
@@ -1148,6 +1166,10 @@ select option{background:var(--s2);}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><rect x="2" y="3" width="20" height="18" rx="2"/></svg>
       Tasks
     </div>
+    <div class="bi" onclick="goPage('time',this,'Time')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg>
+      Time
+    </div>
     <div class="bi" onclick="goPage('dehari',this,'Dehari')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       Dehari
@@ -1276,6 +1298,23 @@ select option{background:var(--s2);}
     </div>
   </div>
   <div class="sh-ft"><button class="btn btn-grey" onclick="X('sh-proj')">Cancel</button><button class="btn btn-gold" onclick="saveP()">💾 Save Project</button></div>
+</div></div>
+
+<!-- TIME TRACK SHEET -->
+<div class="sh-ov" id="sh-time"><div class="sh">
+  <div class="sh-grip"></div>
+  <div class="sh-hd"><div class="sh-title" id="tm-sh-t">New Time</div><button class="sh-x" onclick="X('sh-time')">×</button></div>
+  <div class="sh-body">
+    <div class="edit-badge" id="tm-eb">✏️ Editing time track</div>
+    <input type="hidden" id="tm-eid">
+    <div class="fg"><label>Project</label><select id="tm-proj"></select></div>
+    <div class="f2">
+      <div class="fg"><label>Date</label><input type="date" id="tm-date"></div>
+      <div class="fg"><label>Hours</label><input type="number" id="tm-hours" step="any" min="0" inputmode="decimal" placeholder="1.5"></div>
+    </div>
+    <div class="fg"><label>Note</label><input id="tm-note" placeholder="What was done" maxlength="240"></div>
+  </div>
+  <div class="sh-ft"><button class="btn btn-grey" onclick="X('sh-time')">Cancel</button><button class="btn btn-gold" onclick="saveTime()">💾 Save</button></div>
 </div></div>
 
 <!-- CLIENT SHEET -->
@@ -3605,8 +3644,8 @@ function goPage(p,el,title){
   if(p==='profile'){refreshProfileUI();fProfile(profileTab==='backend'?'backend':'company');}
   else renderPage(p);
 }
-function renderPage(p){if(p==='admin'){syncPrivilegedUI();return;}if(p==='dash')renderDash();else if(p==='proj')renderProj();else if(p==='inv')renderInv();else if(p==='est')renderEst();else if(p==='pay')renderPay();else if(p==='sub')renderSub();else if(p==='agr')renderAgr();else if(p==='cli')renderCli();else if(p==='archive')renderArchive();else if(p==='tasks'){if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs')renderWorkOrders();else renderTasks();}else if(p==='exp')renderExp();else if(p==='dehari')renderDehari();else if(p==='covered')renderCovered();else if(p==='ledger')renderLedger();}
-function renderAll(){renderDash();renderProj();renderInv();renderEst();renderPay();renderSub();renderAgr();renderCli();renderTasks();renderWorkOrders();renderExp();renderDehari();renderCovered();renderLedger();renderArchive();updateDots();syncPrivilegedUI();if(typeof paintTaskReminderBanner==='function')paintTaskReminderBanner();}
+function renderPage(p){if(p==='admin'){syncPrivilegedUI();return;}if(p==='dash')renderDash();else if(p==='proj')renderProj();else if(p==='inv')renderInv();else if(p==='est')renderEst();else if(p==='pay')renderPay();else if(p==='sub')renderSub();else if(p==='agr')renderAgr();else if(p==='cli')renderCli();else if(p==='archive')renderArchive();else if(p==='tasks'){if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs')renderWorkOrders();else renderTasks();}else if(p==='exp')renderExp();else if(p==='time')renderTime();else if(p==='dehari')renderDehari();else if(p==='covered')renderCovered();else if(p==='ledger')renderLedger();}
+function renderAll(){renderDash();renderProj();renderInv();renderEst();renderPay();renderSub();renderAgr();renderCli();renderTasks();renderWorkOrders();renderExp();renderTime();renderDehari();renderCovered();renderLedger();renderArchive();updateDots();syncPrivilegedUI();if(typeof paintTaskReminderBanner==='function')paintTaskReminderBanner();}
 
 // ════ ARCHIVE (soft-hide; not tombstones) ════
 const ARCHIVE_STORES=['projects','clients','agreements','subcons','expenses','invoices','estimates','tasks','workorders','personals','cpays','subpays','stock','dehari','dehariAdv'];
@@ -4271,6 +4310,7 @@ function fabAction(){
     'cli':   ()=>{iCli();O('sh-cli');},
     'tasks': ()=>{if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs'){iWorkOrder();O('sh-workorder');}else{iTask();O('sh-task');}},
     'exp':   ()=>{iExp();O('sh-exp');},
+    'time':()=>openTime(tmFilter==='all'?'':tmFilter),
     'dehari':()=>{openDehari(dhPageFilter==='all'?'':dhPageFilter);},
     'covered':()=>ccOpenNew(),
     'profile':()=>O('sh-new'),
@@ -11377,6 +11417,137 @@ async function pdfProjStock(pid){
   toast('Stock PDF ✓');
 }
 
+// ════ TIME — hours logged on a project ════
+// Tracks live on the project (project.timeTracks). Saving bumps that project's updatedAt so mergeData still last-write-wins the project record.
+let tmFilter='all';
+function timeTracksOf(p){
+  return (p&&Array.isArray(p.timeTracks)?p.timeTracks:[]).filter(t=>t&&t.id);
+}
+function timeHours(t){
+  const n=Number(t&&t.hours);
+  return isFinite(n)?n:0;
+}
+function fmtHours(n){
+  const x=Number(n);
+  if(!isFinite(x))return '0';
+  return String(Math.round((x+Number.EPSILON)*100)/100);
+}
+function allTimeTracks(){
+  const out=[];
+  activeRows(D.projects).forEach(p=>{
+    timeTracksOf(p).forEach(t=>out.push({...t,projectId:p.id,projectName:p.name||''}));
+  });
+  return out;
+}
+function detachTime(id){
+  if(!id)return null;
+  const now=new Date().toISOString();
+  let found=null;
+  (D.projects||[]).forEach(p=>{
+    if(!Array.isArray(p.timeTracks))return;
+    const i=p.timeTracks.findIndex(t=>t&&t.id===id);
+    if(i<0)return;
+    found=p.timeTracks[i];
+    p.timeTracks.splice(i,1);
+    p.updatedAt=now;
+  });
+  return found;
+}
+function openTime(projectId,trackId){
+  const projects=activeRows(D.projects);
+  if(!projects.length){toast('Add a project first','err');return;}
+  let track=null,ownerId='';
+  if(trackId){
+    projects.forEach(p=>{
+      const t=timeTracksOf(p).find(x=>x.id===trackId);
+      if(t){track=t;ownerId=p.id;}
+    });
+  }
+  const sel=e$('tm-proj');
+  if(sel)sel.innerHTML=projects.map(p=>`<option value="${htmlEsc(p.id)}">${htmlEsc(p.name||'Project')}</option>`).join('');
+  sv('tm-eid',track?track.id:'');
+  const eb=e$('tm-eb');if(eb)eb.classList.toggle('on',!!track);
+  const sh=e$('tm-sh-t');if(sh)sh.textContent=track?'Edit Time':'New Time';
+  const pid=track?ownerId:(projectId||(tmFilter!=='all'?tmFilter:'')||projects[0].id);
+  if(sel)sel.value=pid||projects[0].id;
+  sv('tm-date',track?(track.date||today()):today());
+  sv('tm-hours',track&&track.hours!=null&&track.hours!==''?String(track.hours):'');
+  sv('tm-note',track?(track.note||''):'');
+  O('sh-time');
+}
+function saveTime(){
+  const eid=(e$('tm-eid').value||'').trim();
+  const projectId=e$('tm-proj').value;
+  const proj=(D.projects||[]).find(p=>p.id===projectId&&!isArchived(p));
+  if(!proj){toast('Select a project','err');return;}
+  const date=String(e$('tm-date').value||'').trim();
+  if(!date){toast('Enter a date','err');return;}
+  const raw=String(e$('tm-hours').value||'').trim();
+  const hours=parseFloat(raw);
+  if(raw===''||!isFinite(hours)||hours<0){toast('Enter hours, such as 1.5','err');return;}
+  const note=String(e$('tm-note').value||'').trim();
+  const now=new Date().toISOString();
+  const prev=eid?detachTime(eid):null;
+  if(!Array.isArray(proj.timeTracks))proj.timeTracks=[];
+  proj.timeTracks.push({
+    id:eid||uid(),
+    date,
+    hours,
+    note,
+    createdAt:(prev&&prev.createdAt)||now,
+    updatedAt:now
+  });
+  proj.updatedAt=now;
+  sched();
+  X('sh-time');
+  renderTime();
+  toast(eid?'Time updated ✓':'Time saved ✓');
+}
+function delTime(id){
+  if(!confirm('Delete this time track?'))return;
+  if(!detachTime(id))return;
+  sched();
+  renderTime();
+  toast('Time track deleted','info');
+}
+function renderTime(){
+  const el=e$('list-time');if(!el)return;
+  const projects=activeRows(D.projects);
+  if(tmFilter!=='all'&&!projects.some(p=>p.id===tmFilter))tmFilter='all';
+  const all=allTimeTracks();
+  const base=tmFilter==='all'?all:all.filter(t=>t.projectId===tmFilter);
+  const lbl=e$('tm-total-lbl');
+  const val=e$('tm-total');
+  if(lbl)lbl.textContent=tmFilter==='all'?'All projects':((projects.find(p=>p.id===tmFilter)||{}).name||'Project');
+  if(val)val.textContent=fmtHours(base.reduce((s,t)=>s+timeHours(t),0));
+  const filters=e$('tm-proj-filters');
+  if(filters){
+    filters.innerHTML=`<div class="ftab${tmFilter==='all'?' on':''}" onclick="tmFilter='all';renderTime()">All</div>`+
+      projects.map(p=>`<div class="ftab${tmFilter===p.id?' on':''}" onclick="tmFilter='${jsq(p.id)}';renderTime()">${htmlEsc(p.name||'Project')}</div>`).join('');
+  }
+  const found=listNarrow('q-time',base,t=>[t.projectName,t.note]);
+  if(!base.length){
+    el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No time tracks yet.<br>Pick a project and log the hours.</div></div>';
+    return;
+  }
+  if(found.missed){el.innerHTML=listNone();return;}
+  const rows=found.rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
+  el.innerHTML=rows.map(t=>`<div class="card">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+      <div style="min-width:0">
+        <div class="card-nm">${htmlEsc(t.projectName||'Project')}</div>
+        <div class="card-sub">${htmlEsc(t.date||'—')}</div>
+        <div style="font-size:var(--fs-sm);margin-top:4px">${htmlEsc(t.note||'—')}</div>
+      </div>
+      <div style="font-family:'JetBrains Mono',monospace;color:var(--gold);font-weight:700;flex-shrink:0">${htmlEsc(fmtHours(timeHours(t)))} h</div>
+    </div>
+    <div class="card-acts" style="margin-top:10px">
+      <button class="ca blu" type="button" onclick="openTime('','${jsq(t.id)}')">✏️ Edit</button>
+      <button class="ca red" type="button" onclick="delTime('${jsq(t.id)}')">🗑 Delete</button>
+    </div>
+  </div>`).join('');
+}
+
 // ════ DEHARI — extra daily-wage work on a project ════
 const DH_ROLES=[
   {id:'Mason',rates:[2000,2500,2600]},
@@ -13833,7 +14004,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-09-v121';
+const APP_VERSION='2026-12-13-v122';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
