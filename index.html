@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v129">
+<meta name="app-version" content="2026-12-15-v130">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11713,24 +11713,9 @@ function renderTlDetail(p){
     <div id="tl-updates"></div>`;
   renderTlUpdates(p);
 }
-function renderTime(){
-  const list=e$('tl-list-view'),detail=e$('tl-detail-view'),el=e$('list-time');
-  if(!el||!list||!detail)return;
-  const open=tlProject();
-  list.style.display=open?'none':'';
-  detail.style.display=open?'':'none';
-  if(open){renderTlDetail(open);return;}
-  const day=tlToday();
-  const projects=activeRows(D.projects);
-  const found=listNarrow('q-time',projects,p=>[p.name,...tlUpdatesOf(p).map(u=>u.text)]);
-  if(!projects.length){
-    el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No projects yet.<br>Add a project, then open it here.</div></div>';
-    return;
-  }
-  if(found.missed){el.innerHTML=listNone();return;}
-  el.innerHTML=found.rows.map(p=>{
-    const st=tlStats(p,day);
-    return `<div class="card tl-row" data-id="${htmlEsc(p.id)}" onclick="openTl('${jsq(p.id)}')" style="cursor:pointer">
+function tlRowHtml(p,day){
+  const st=tlStats(p,day);
+  return `<div class="card tl-row" data-id="${htmlEsc(p.id)}" onclick="openTl('${jsq(p.id)}')" style="cursor:pointer">
       <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
       <div class="card-sub tl-start">Start ${htmlEsc(st.start||'—')}</div>
       <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:var(--fs-sm)">
@@ -11741,7 +11726,47 @@ function renderTime(){
       ${tlProgressHtml(st,day)}
       ${tlMonthsHtml(tlMonthRows(st.start,st.target,day))}
     </div>`;
-  }).join('');
+}
+function tlSearchParts(p){
+  return [p.name,...tlUpdatesOf(p).map(u=>u.text)];
+}
+let tlCompletedOpen=false;
+function toggleTlCompletedList(){
+  tlCompletedOpen=!tlCompletedOpen;
+  renderTime();
+}
+function renderTime(){
+  const list=e$('tl-list-view'),detail=e$('tl-detail-view'),el=e$('list-time');
+  if(!el||!list||!detail)return;
+  const open=tlProject();
+  list.style.display=open?'none':'';
+  detail.style.display=open?'':'none';
+  if(open){renderTlDetail(open);return;}
+  const day=tlToday();
+  const projects=activeRows(D.projects);
+  if(!projects.length){
+    el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No projects yet.<br>Add a project, then open it here.</div></div>';
+    return;
+  }
+  const active=projects.filter(p=>!p.completed);
+  const done=projects.filter(p=>!!p.completed);
+  const found=listNarrow('q-time',active,tlSearchParts);
+  const q=listQ('q-time');
+  let main='';
+  if(!active.length){
+    main=q?'':`<div class="empty"><div class="empty-t">No projects in progress.</div></div>`;
+  }else if(found.missed){
+    main=listNone();
+  }else{
+    main=found.rows.map(p=>tlRowHtml(p,day)).join('');
+  }
+  let doneHtml='';
+  if(done.length){
+    const shown=tlCompletedOpen?listNarrow('q-time',done,tlSearchParts):null;
+    const body=!shown?'':(shown.missed?listNone():shown.rows.map(p=>tlRowHtml(p,day)).join(''));
+    doneHtml=`<button type="button" class="btn btn-grey btn-sm" id="tl-done-toggle" aria-expanded="${tlCompletedOpen?'true':'false'}" onclick="toggleTlCompletedList()" style="width:100%;margin-top:10px">Completed · ${done.length}</button>${tlCompletedOpen?`<div id="tl-done-list">${body}</div>`:''}`;
+  }
+  el.innerHTML=`<div id="tl-main-list">${main}</div>${doneHtml}`;
 }
 
 // ════ DEHARI — extra daily-wage work on a project ════
@@ -14200,7 +14225,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v129';
+const APP_VERSION='2026-12-15-v130';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
