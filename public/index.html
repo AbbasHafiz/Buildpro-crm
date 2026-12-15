@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-13-v122">
+<meta name="app-version" content="2026-12-15-v123">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -734,22 +734,14 @@ select option{background:var(--s2);}
       </div>
     </div>
 
-    <!-- TIME -->
+    <!-- TIME / project timeline -->
     <div class="pg" id="pg-time">
-      <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Log hours on a project: the date, how long, and a short note of what was done. Hours can include a decimal, such as 1.5.</div>
-      <div class="stats2" style="margin-bottom:10px">
-        <div class="stat" style="grid-column:1/-1">
-          <div class="stat-lbl" id="tm-total-lbl">All projects</div>
-          <div class="stat-val" id="tm-total" style="color:var(--gold)">0</div>
-          <div class="stat-unit">hours</div>
-        </div>
+      <div id="tl-list-view">
+        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Project timeline. Open a project to set its start and target finish, and to add short dated notes of what changed.</div>
+        <input id="q-time" class="list-q" type="search" placeholder="Search project or update" oninput="renderTime()" autocomplete="off" enterkeyhint="search">
+        <div id="list-time"></div>
       </div>
-      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
-        <button class="btn btn-gold btn-sm" type="button" style="padding:7px 14px;font-size:var(--fs-sm)" onclick="openTime(tmFilter==='all'?'':tmFilter)">+ Track</button>
-      </div>
-      <div class="ftabs" id="tm-proj-filters"></div>
-      <input id="q-time" class="list-q" type="search" placeholder="Search project or note" oninput="renderTime()" autocomplete="off" enterkeyhint="search">
-      <div id="list-time"></div>
+      <div id="tl-detail-view" style="display:none"></div>
     </div>
 
     <!-- DEHARI -->
@@ -1298,23 +1290,6 @@ select option{background:var(--s2);}
     </div>
   </div>
   <div class="sh-ft"><button class="btn btn-grey" onclick="X('sh-proj')">Cancel</button><button class="btn btn-gold" onclick="saveP()">💾 Save Project</button></div>
-</div></div>
-
-<!-- TIME TRACK SHEET -->
-<div class="sh-ov" id="sh-time"><div class="sh">
-  <div class="sh-grip"></div>
-  <div class="sh-hd"><div class="sh-title" id="tm-sh-t">New Time</div><button class="sh-x" onclick="X('sh-time')">×</button></div>
-  <div class="sh-body">
-    <div class="edit-badge" id="tm-eb">✏️ Editing time track</div>
-    <input type="hidden" id="tm-eid">
-    <div class="fg"><label>Project</label><select id="tm-proj"></select></div>
-    <div class="f2">
-      <div class="fg"><label>Date</label><input type="date" id="tm-date"></div>
-      <div class="fg"><label>Hours</label><input type="number" id="tm-hours" step="any" min="0" inputmode="decimal" placeholder="1.5"></div>
-    </div>
-    <div class="fg"><label>Note</label><input id="tm-note" placeholder="What was done" maxlength="240"></div>
-  </div>
-  <div class="sh-ft"><button class="btn btn-grey" onclick="X('sh-time')">Cancel</button><button class="btn btn-gold" onclick="saveTime()">💾 Save</button></div>
 </div></div>
 
 <!-- CLIENT SHEET -->
@@ -3639,6 +3614,7 @@ function goPage(p,el,title){
   if(el)el.classList.add('on');
   curPg=p;e$('tb-pg').textContent=title;cMenu();
   if(p==='covered')ccView='list';
+  if(p==='time')tlOpenId='';
   if(typeof updateExpSelectBar==='function')updateExpSelectBar();
   if(typeof updateListSelBar==='function')updateListSelBar();
   if(p==='profile'){refreshProfileUI();fProfile(profileTab==='backend'?'backend':'company');}
@@ -4310,7 +4286,7 @@ function fabAction(){
     'cli':   ()=>{iCli();O('sh-cli');},
     'tasks': ()=>{if(typeof tasksTabMode!=='undefined'&&tasksTabMode==='jobs'){iWorkOrder();O('sh-workorder');}else{iTask();O('sh-task');}},
     'exp':   ()=>{iExp();O('sh-exp');},
-    'time':()=>openTime(tmFilter==='all'?'':tmFilter),
+    'time':()=>{if(tlOpenId){const el=e$('tl-up-text');if(el)el.focus();return;}toast('Open a project to add an update','info');},
     'dehari':()=>{openDehari(dhPageFilter==='all'?'':dhPageFilter);},
     'covered':()=>ccOpenNew(),
     'profile':()=>O('sh-new'),
@@ -11417,135 +11393,193 @@ async function pdfProjStock(pid){
   toast('Stock PDF ✓');
 }
 
-// ════ TIME — hours logged on a project ════
-// Tracks live on the project (project.timeTracks). Saving bumps that project's updatedAt so mergeData still last-write-wins the project record.
-let tmFilter='all';
-function timeTracksOf(p){
-  return (p&&Array.isArray(p.timeTracks)?p.timeTracks:[]).filter(t=>t&&t.id);
+// ════ TIME — project timeline ════
+// Dates and updates live on the project (tlStart, tlTarget, tlUpdates). Saving bumps updatedAt so merge still last-write-wins the project. timeTracks is unused.
+let tlOpenId='';
+function tlToday(){
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function timeHours(t){
-  const n=Number(t&&t.hours);
-  return isFinite(n)?n:0;
+function tlStamp(s){
+  const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return null;
+  return Date.UTC(+m[1],+m[2]-1,+m[3]);
 }
-function fmtHours(n){
-  const x=Number(n);
-  if(!isFinite(x))return '0';
-  return String(Math.round((x+Number.EPSILON)*100)/100);
+function tlDayDiff(from,to){
+  const a=tlStamp(from),b=tlStamp(to);
+  if(a==null||b==null)return null;
+  return Math.round((b-a)/86400000);
 }
-function allTimeTracks(){
-  const out=[];
-  activeRows(D.projects).forEach(p=>{
-    timeTracksOf(p).forEach(t=>out.push({...t,projectId:p.id,projectName:p.name||''}));
-  });
-  return out;
+function tlUpdatesOf(p){
+  return (p&&Array.isArray(p.tlUpdates)?p.tlUpdates:[]).filter(u=>u&&u.id);
 }
-function detachTime(id){
-  if(!id)return null;
-  const now=new Date().toISOString();
-  let found=null;
-  (D.projects||[]).forEach(p=>{
-    if(!Array.isArray(p.timeTracks))return;
-    const i=p.timeTracks.findIndex(t=>t&&t.id===id);
-    if(i<0)return;
-    found=p.timeTracks[i];
-    p.timeTracks.splice(i,1);
-    p.updatedAt=now;
-  });
-  return found;
+function tlPace(start,target,day){
+  const s=String(start||'').trim(),t=String(target||'').trim();
+  if(!s&&!t)return 'Add a start date and a target finish date';
+  if(!s)return 'Add a start date';
+  if(!t)return 'Add a target finish date';
+  if(day<s)return 'Not started';
+  if(day>t)return 'Need to speed up';
+  return 'Good flow';
 }
-function openTime(projectId,trackId){
-  const projects=activeRows(D.projects);
-  if(!projects.length){toast('Add a project first','err');return;}
-  let track=null,ownerId='';
-  if(trackId){
-    projects.forEach(p=>{
-      const t=timeTracksOf(p).find(x=>x.id===trackId);
-      if(t){track=t;ownerId=p.id;}
-    });
+function tlStats(p,day){
+  const start=String((p&&p.tlStart)||'').trim();
+  const target=String((p&&p.tlTarget)||'').trim();
+  const passed=start?(Math.max(0,tlDayDiff(start,day)||0)):null;
+  let remain=null,overdue=null;
+  if(target){
+    const d=tlDayDiff(day,target);
+    if(d!=null){if(d>=0)remain=d;else overdue=-d;}
   }
-  const sel=e$('tm-proj');
-  if(sel)sel.innerHTML=projects.map(p=>`<option value="${htmlEsc(p.id)}">${htmlEsc(p.name||'Project')}</option>`).join('');
-  sv('tm-eid',track?track.id:'');
-  const eb=e$('tm-eb');if(eb)eb.classList.toggle('on',!!track);
-  const sh=e$('tm-sh-t');if(sh)sh.textContent=track?'Edit Time':'New Time';
-  const pid=track?ownerId:(projectId||(tmFilter!=='all'?tmFilter:'')||projects[0].id);
-  if(sel)sel.value=pid||projects[0].id;
-  sv('tm-date',track?(track.date||today()):today());
-  sv('tm-hours',track&&track.hours!=null&&track.hours!==''?String(track.hours):'');
-  sv('tm-note',track?(track.note||''):'');
-  O('sh-time');
+  return {start,target,passed,remain,overdue,pace:tlPace(start,target,day||tlToday())};
 }
-function saveTime(){
-  const eid=(e$('tm-eid').value||'').trim();
-  const projectId=e$('tm-proj').value;
-  const proj=(D.projects||[]).find(p=>p.id===projectId&&!isArchived(p));
-  if(!proj){toast('Select a project','err');return;}
-  const date=String(e$('tm-date').value||'').trim();
-  if(!date){toast('Enter a date','err');return;}
-  const raw=String(e$('tm-hours').value||'').trim();
-  const hours=parseFloat(raw);
-  if(raw===''||!isFinite(hours)||hours<0){toast('Enter hours, such as 1.5','err');return;}
-  const note=String(e$('tm-note').value||'').trim();
+function tlRemainLabel(st){
+  if(st.overdue!=null)return st.overdue+' overdue';
+  if(st.remain!=null)return st.remain+' remaining';
+  return '—';
+}
+function tlProject(){
+  if(!tlOpenId)return null;
+  return activeRows(D.projects).find(p=>p.id===tlOpenId)||null;
+}
+function tlTouch(p){
+  p.updatedAt=new Date().toISOString();
+  sched();
+}
+function openTl(id){
+  if(!activeRows(D.projects).some(p=>p.id===id))return;
+  tlOpenId=id;
+  renderTime();
+}
+function tlBack(){
+  tlOpenId='';
+  renderTime();
+}
+function saveTlDates(){
+  const p=tlProject();if(!p)return;
+  p.tlStart=String(e$('tl-start').value||'').trim();
+  p.tlTarget=String(e$('tl-target').value||'').trim();
+  tlTouch(p);
+  paintTlStats(p);
+  toast('Dates saved ✓');
+}
+function paintTlStats(p){
+  const st=tlStats(p,tlToday());
+  const passed=e$('tl-passed'),remain=e$('tl-remain'),pace=e$('tl-pace'),rl=e$('tl-remain-lbl');
+  if(passed)passed.textContent=st.passed==null?'—':String(st.passed);
+  if(remain)remain.textContent=st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain));
+  if(rl)rl.textContent=st.overdue!=null?'Overdue':'Remaining';
+  if(pace)pace.textContent=st.pace;
+}
+function saveTlUpdate(){
+  const p=tlProject();if(!p)return;
+  const eid=(e$('tl-up-id').value||'').trim();
+  const date=String(e$('tl-up-date').value||'').trim();
+  const text=String(e$('tl-up-text').value||'').trim();
+  if(!date){toast('Enter the update date','err');return;}
+  if(!text){toast('Write what changed','err');return;}
+  if(!Array.isArray(p.tlUpdates))p.tlUpdates=[];
   const now=new Date().toISOString();
-  const prev=eid?detachTime(eid):null;
-  if(!Array.isArray(proj.timeTracks))proj.timeTracks=[];
-  proj.timeTracks.push({
-    id:eid||uid(),
-    date,
-    hours,
-    note,
-    createdAt:(prev&&prev.createdAt)||now,
-    updatedAt:now
-  });
-  proj.updatedAt=now;
-  sched();
-  X('sh-time');
-  renderTime();
-  toast(eid?'Time updated ✓':'Time saved ✓');
+  const prev=eid?p.tlUpdates.find(u=>u&&u.id===eid):null;
+  const row={id:eid||uid(),date,text,createdAt:(prev&&prev.createdAt)||now,updatedAt:now};
+  p.tlUpdates=p.tlUpdates.filter(u=>u&&u.id!==row.id);
+  p.tlUpdates.push(row);
+  tlTouch(p);
+  sv('tl-up-id','');sv('tl-up-date',tlToday());sv('tl-up-text','');
+  const btn=e$('tl-up-save');if(btn)btn.textContent='Add update';
+  renderTlUpdates(p);
+  toast(eid?'Update saved ✓':'Update added ✓');
 }
-function delTime(id){
-  if(!confirm('Delete this time track?'))return;
-  if(!detachTime(id))return;
-  sched();
-  renderTime();
-  toast('Time track deleted','info');
+function editTlUpdate(id){
+  const p=tlProject();if(!p)return;
+  const u=tlUpdatesOf(p).find(x=>x.id===id);if(!u)return;
+  sv('tl-up-id',u.id);sv('tl-up-date',u.date||'');sv('tl-up-text',u.text||'');
+  const btn=e$('tl-up-save');if(btn)btn.textContent='Save update';
+  const el=e$('tl-up-text');if(el)el.focus();
+}
+function delTlUpdate(id){
+  if(!confirm('Delete this update?'))return;
+  const p=tlProject();if(!p||!Array.isArray(p.tlUpdates))return;
+  const n=p.tlUpdates.length;
+  p.tlUpdates=p.tlUpdates.filter(u=>u&&u.id!==id);
+  if(p.tlUpdates.length===n)return;
+  tlTouch(p);
+  if((e$('tl-up-id').value||'')===id){sv('tl-up-id','');sv('tl-up-date',tlToday());sv('tl-up-text','');const btn=e$('tl-up-save');if(btn)btn.textContent='Add update';}
+  renderTlUpdates(p);
+  toast('Update deleted','info');
+}
+function renderTlUpdates(p){
+  const el=e$('tl-updates');if(!el)return;
+  const rows=tlUpdatesOf(p).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
+  if(!rows.length){el.innerHTML='<div style="font-size:var(--fs-xs);color:var(--mut)">No updates yet.</div>';return;}
+  el.innerHTML=rows.map(u=>`<div class="tl-up" data-id="${htmlEsc(u.id)}" style="padding:8px 0;border-top:1px solid var(--bor)">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+      <div style="min-width:0">
+        <div style="font-size:var(--fs-xs);color:var(--mut)">${htmlEsc(u.date||'—')}</div>
+        <div class="tl-up-text" style="font-size:var(--fs-sm);margin-top:2px">${htmlEsc(u.text||'')}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex:none">
+        <button class="ca blu" type="button" style="padding:4px 8px" onclick="editTlUpdate('${jsq(u.id)}')">Edit</button>
+        <button class="ca red" type="button" style="padding:4px 8px" onclick="delTlUpdate('${jsq(u.id)}')">Delete</button>
+      </div>
+    </div>
+  </div>`).join('');
+}
+function renderTlDetail(p){
+  const el=e$('tl-detail-view');if(!el)return;
+  const st=tlStats(p,tlToday());
+  el.innerHTML=`<button type="button" class="btn btn-grey btn-sm" style="margin-bottom:10px" onclick="tlBack()">← Projects</button>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-nm" id="tl-name">${htmlEsc(p.name||'Project')}</div>
+      <div class="f2" style="margin-top:12px">
+        <div class="fg"><label>Start date</label><input type="date" id="tl-start" value="${htmlEsc(st.start)}" onchange="saveTlDates()"></div>
+        <div class="fg"><label>Target finish</label><input type="date" id="tl-target" value="${htmlEsc(st.target)}" onchange="saveTlDates()"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
+        <div class="stat"><div class="stat-lbl">Days passed</div><div class="stat-val" id="tl-passed" style="font-size:28px;color:var(--gold)">${htmlEsc(st.passed==null?'—':String(st.passed))}</div><div class="stat-unit">days</div></div>
+        <div class="stat"><div class="stat-lbl" id="tl-remain-lbl">${htmlEsc(st.overdue!=null?'Overdue':'Remaining')}</div><div class="stat-val" id="tl-remain" style="font-size:28px;color:var(--txt)">${htmlEsc(st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain)))}</div><div class="stat-unit">days</div></div>
+      </div>
+      <div style="margin-top:8px;font-size:var(--fs-sm);font-weight:700" id="tl-pace">${htmlEsc(st.pace)}</div>
+    </div>
+    <div class="sec"><div class="sec-t">Updates</div></div>
+    <div class="card" style="margin-bottom:12px">
+      <input type="hidden" id="tl-up-id">
+      <div class="f2">
+        <div class="fg"><label>Date</label><input type="date" id="tl-up-date" value="${htmlEsc(tlToday())}"></div>
+        <div class="fg"><label>What changed</label><input id="tl-up-text" placeholder="Short note" maxlength="240"></div>
+      </div>
+      <button class="btn btn-gold btn-sm" type="button" id="tl-up-save" style="margin-top:8px" onclick="saveTlUpdate()">Add update</button>
+    </div>
+    <div id="tl-updates"></div>`;
+  renderTlUpdates(p);
 }
 function renderTime(){
-  const el=e$('list-time');if(!el)return;
+  const list=e$('tl-list-view'),detail=e$('tl-detail-view'),el=e$('list-time');
+  if(!el||!list||!detail)return;
+  const open=tlProject();
+  list.style.display=open?'none':'';
+  detail.style.display=open?'':'none';
+  if(open){renderTlDetail(open);return;}
+  const day=tlToday();
   const projects=activeRows(D.projects);
-  if(tmFilter!=='all'&&!projects.some(p=>p.id===tmFilter))tmFilter='all';
-  const all=allTimeTracks();
-  const base=tmFilter==='all'?all:all.filter(t=>t.projectId===tmFilter);
-  const lbl=e$('tm-total-lbl');
-  const val=e$('tm-total');
-  if(lbl)lbl.textContent=tmFilter==='all'?'All projects':((projects.find(p=>p.id===tmFilter)||{}).name||'Project');
-  if(val)val.textContent=fmtHours(base.reduce((s,t)=>s+timeHours(t),0));
-  const filters=e$('tm-proj-filters');
-  if(filters){
-    filters.innerHTML=`<div class="ftab${tmFilter==='all'?' on':''}" onclick="tmFilter='all';renderTime()">All</div>`+
-      projects.map(p=>`<div class="ftab${tmFilter===p.id?' on':''}" onclick="tmFilter='${jsq(p.id)}';renderTime()">${htmlEsc(p.name||'Project')}</div>`).join('');
-  }
-  const found=listNarrow('q-time',base,t=>[t.projectName,t.note]);
-  if(!base.length){
-    el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No time tracks yet.<br>Pick a project and log the hours.</div></div>';
+  const found=listNarrow('q-time',projects,p=>[p.name,...tlUpdatesOf(p).map(u=>u.text)]);
+  if(!projects.length){
+    el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No projects yet.<br>Add a project, then open it here.</div></div>';
     return;
   }
   if(found.missed){el.innerHTML=listNone();return;}
-  const rows=found.rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
-  el.innerHTML=rows.map(t=>`<div class="card">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-      <div style="min-width:0">
-        <div class="card-nm">${htmlEsc(t.projectName||'Project')}</div>
-        <div class="card-sub">${htmlEsc(t.date||'—')}</div>
-        <div style="font-size:var(--fs-sm);margin-top:4px">${htmlEsc(t.note||'—')}</div>
+  el.innerHTML=found.rows.map(p=>{
+    const st=tlStats(p,day);
+    return `<div class="card tl-row" data-id="${htmlEsc(p.id)}" onclick="openTl('${jsq(p.id)}')" style="cursor:pointer">
+      <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
+      <div class="card-sub tl-start">Start ${htmlEsc(st.start||'—')}</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:var(--fs-sm)">
+        <span class="tl-passed">${htmlEsc(st.passed==null?'—':String(st.passed))} passed</span>
+        <span class="tl-remain">${htmlEsc(tlRemainLabel(st))}</span>
       </div>
-      <div style="font-family:'JetBrains Mono',monospace;color:var(--gold);font-weight:700;flex-shrink:0">${htmlEsc(fmtHours(timeHours(t)))} h</div>
-    </div>
-    <div class="card-acts" style="margin-top:10px">
-      <button class="ca blu" type="button" onclick="openTime('','${jsq(t.id)}')">✏️ Edit</button>
-      <button class="ca red" type="button" onclick="delTime('${jsq(t.id)}')">🗑 Delete</button>
-    </div>
-  </div>`).join('');
+      <div class="tl-pace" style="margin-top:4px;font-size:var(--fs-sm);font-weight:700">${htmlEsc(st.pace)}</div>
+    </div>`;
+  }).join('');
 }
 
 // ════ DEHARI — extra daily-wage work on a project ════
@@ -14004,7 +14038,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-13-v122';
+const APP_VERSION='2026-12-15-v123';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
