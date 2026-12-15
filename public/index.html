@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v127">
+<meta name="app-version" content="2026-12-15-v128">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11447,7 +11447,7 @@ async function pdfProjStock(pid){
 }
 
 // ════ TIME — project timeline ════
-// Start date is the project’s own start. Target and updates stay on the project (tlTarget, tlUpdates). Saving bumps updatedAt so merge still last-write-wins the project. tlStart and timeTracks are unused.
+// Start date is the project’s own start. Target, updates, and completed stay on the project. Saving bumps updatedAt so merge still last-write-wins the project. tlStart and timeTracks are unused.
 let tlOpenId='';
 function tlToday(){
   const d=new Date();
@@ -11484,7 +11484,42 @@ function tlStats(p,day){
     const d=tlDayDiff(day,target);
     if(d!=null){if(d>=0)remain=d;else overdue=-d;}
   }
-  return {start,target,passed,remain,overdue,pace:tlPace(start,target,day||tlToday())};
+  const completed=!!(p&&p.completed);
+  const pace=completed?'Completed':tlPace(start,target,day||tlToday());
+  return {start,target,passed,remain,overdue,completed,pace};
+}
+function tlRemainShown(st){
+  if(st.completed)return {lbl:'Remaining',val:st.remain==null?'—':String(st.remain)};
+  if(st.overdue!=null)return {lbl:'Overdue',val:String(st.overdue)};
+  return {lbl:'Remaining',val:st.remain==null?'—':String(st.remain)};
+}
+function tlProgress(st,day){
+  const d=String(day||'');
+  if(st.completed)return {pct:100};
+  if(!st.start)return null;
+  if(d<st.start)return st.target?{pct:0}:null;
+  if(!st.target)return {pct:0};
+  const span=tlDayDiff(st.start,st.target);
+  const passed=st.passed==null?0:st.passed;
+  if(span>0)return {pct:Math.min(100,(passed/span)*100)};
+  return {pct:d>=st.target?100:0};
+}
+function tlPctText(pct){
+  const n=Math.round(pct*10)/10;
+  return (Number.isInteger(n)?String(n):n.toFixed(1))+'%';
+}
+function tlProgressHtml(st,day){
+  const prog=tlProgress(st,day);
+  if(!prog)return '';
+  return `<div class="tl-prog" data-pct="${prog.pct}">
+    <div style="display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-xs);margin-top:8px">
+      <span>Progress</span>
+      <span class="tl-prog-pct">${htmlEsc(tlPctText(prog.pct))}</span>
+    </div>
+    <div style="height:6px;border-radius:99px;background:var(--s3);margin-top:4px;overflow:hidden">
+      <div class="tl-prog-bar" style="height:100%;width:${prog.pct}%;background:var(--gold)"></div>
+    </div>
+  </div>`;
 }
 const TL_MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function tlDaysInMonth(y,m){
@@ -11527,9 +11562,9 @@ function tlMonthsHtml(rows){
   }).join('');
 }
 function tlRemainLabel(st){
-  if(st.overdue!=null)return st.overdue+' overdue';
-  if(st.remain!=null)return st.remain+' remaining';
-  return '—';
+  const shown=tlRemainShown(st);
+  if(shown.val==='—')return '—';
+  return shown.val+' '+(shown.lbl==='Overdue'?'overdue':'remaining');
 }
 function tlProject(){
   if(!tlOpenId)return null;
@@ -11555,13 +11590,23 @@ function saveTlDates(){
   paintTlStats(p);
   toast('Target saved ✓');
 }
+function toggleTlCompleted(){
+  const p=tlProject();if(!p)return;
+  p.completed=!p.completed;
+  tlTouch(p);
+  paintTlStats(p);
+  toast(p.completed?'Completed ✓':'Completed cleared');
+}
 function paintTlStats(p){
   const st=tlStats(p,tlToday());
-  const passed=e$('tl-passed'),remain=e$('tl-remain'),pace=e$('tl-pace'),rl=e$('tl-remain-lbl');
+  const shown=tlRemainShown(st);
+  const passed=e$('tl-passed'),remain=e$('tl-remain'),pace=e$('tl-pace'),rl=e$('tl-remain-lbl'),done=e$('tl-completed'),prog=e$('tl-progress');
   if(passed)passed.textContent=st.passed==null?'—':String(st.passed);
-  if(remain)remain.textContent=st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain));
-  if(rl)rl.textContent=st.overdue!=null?'Overdue':'Remaining';
+  if(remain)remain.textContent=shown.val;
+  if(rl)rl.textContent=shown.lbl;
   if(pace)pace.textContent=st.pace;
+  if(done)done.textContent=st.completed?'Clear completed':'Mark completed';
+  if(prog)prog.innerHTML=tlProgressHtml(st,tlToday());
   const months=e$('tl-months');
   if(months)months.innerHTML=tlMonthsHtml(tlMonthRows(st.start,st.target,tlToday()));
 }
@@ -11629,9 +11674,11 @@ function renderTlDetail(p){
       <div class="fg" style="margin-top:12px"><label>Target finish</label><input type="date" id="tl-target" value="${htmlEsc(st.target)}" onchange="saveTlDates()"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
         <div class="stat"><div class="stat-lbl">Days passed</div><div class="stat-val" id="tl-passed" style="font-size:28px;color:var(--gold)">${htmlEsc(st.passed==null?'—':String(st.passed))}</div><div class="stat-unit">days</div></div>
-        <div class="stat"><div class="stat-lbl" id="tl-remain-lbl">${htmlEsc(st.overdue!=null?'Overdue':'Remaining')}</div><div class="stat-val" id="tl-remain" style="font-size:28px;color:var(--txt)">${htmlEsc(st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain)))}</div><div class="stat-unit">days</div></div>
+        <div class="stat"><div class="stat-lbl" id="tl-remain-lbl">${htmlEsc(tlRemainShown(st).lbl)}</div><div class="stat-val" id="tl-remain" style="font-size:28px;color:var(--txt)">${htmlEsc(tlRemainShown(st).val)}</div><div class="stat-unit">days</div></div>
       </div>
       <div style="margin-top:8px;font-size:var(--fs-sm);font-weight:700" id="tl-pace">${htmlEsc(st.pace)}</div>
+      <div id="tl-progress">${tlProgressHtml(st,tlToday())}</div>
+      <button type="button" class="btn btn-grey btn-sm" id="tl-completed" style="margin-top:10px" onclick="toggleTlCompleted()">${st.completed?'Clear completed':'Mark completed'}</button>
       <div id="tl-months">${tlMonthsHtml(tlMonthRows(st.start,st.target,tlToday()))}</div>
     </div>
     <div class="sec"><div class="sec-t">Updates</div></div>
@@ -11671,6 +11718,7 @@ function renderTime(){
         <span class="tl-remain">${htmlEsc(tlRemainLabel(st))}</span>
       </div>
       <div class="tl-pace" style="margin-top:4px;font-size:var(--fs-sm);font-weight:700">${htmlEsc(st.pace)}</div>
+      ${tlProgressHtml(st,day)}
       ${tlMonthsHtml(tlMonthRows(st.start,st.target,day))}
     </div>`;
   }).join('');
@@ -14132,7 +14180,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v127';
+const APP_VERSION='2026-12-15-v128';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
