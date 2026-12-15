@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v128">
+<meta name="app-version" content="2026-12-15-v129">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11447,7 +11447,7 @@ async function pdfProjStock(pid){
 }
 
 // ════ TIME — project timeline ════
-// Start date is the project’s own start. Target, updates, and completed stay on the project. Saving bumps updatedAt so merge still last-write-wins the project. tlStart and timeTracks are unused.
+// Start date is the project’s own start. Target, updates, completed, and tlStage stay on the project. Saving bumps updatedAt so merge still last-write-wins the project. tlStart and timeTracks are unused.
 let tlOpenId='';
 function tlToday(){
   const d=new Date();
@@ -11485,8 +11485,9 @@ function tlStats(p,day){
     if(d!=null){if(d>=0)remain=d;else overdue=-d;}
   }
   const completed=!!(p&&p.completed);
+  const stage=String((p&&p.tlStage)||'').trim();
   const pace=completed?'Completed':tlPace(start,target,day||tlToday());
-  return {start,target,passed,remain,overdue,completed,pace};
+  return {start,target,passed,remain,overdue,completed,stage,pace};
 }
 function tlRemainShown(st){
   if(st.completed)return {lbl:'Remaining',val:st.remain==null?'—':String(st.remain)};
@@ -11508,16 +11509,24 @@ function tlPctText(pct){
   const n=Math.round(pct*10)/10;
   return (Number.isInteger(n)?String(n):n.toFixed(1))+'%';
 }
+function tlStageSpan(stage){
+  if(!stage)return '';
+  return `<span class="tl-stage" style="flex:none;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--txt)">${htmlEsc(stage)}</span>`;
+}
 function tlProgressHtml(st,day){
   const prog=tlProgress(st,day);
-  if(!prog)return '';
+  const stage=tlStageSpan(st.stage);
+  if(!prog)return stage?`<div class="tl-prog">${stage}</div>`:'';
   return `<div class="tl-prog" data-pct="${prog.pct}">
     <div style="display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-xs);margin-top:8px">
       <span>Progress</span>
       <span class="tl-prog-pct">${htmlEsc(tlPctText(prog.pct))}</span>
     </div>
-    <div style="height:6px;border-radius:99px;background:var(--s3);margin-top:4px;overflow:hidden">
-      <div class="tl-prog-bar" style="height:100%;width:${prog.pct}%;background:var(--gold)"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
+      <div style="flex:1;height:6px;border-radius:99px;background:var(--s3);overflow:hidden">
+        <div class="tl-prog-bar" style="height:100%;width:${prog.pct}%;background:var(--gold)"></div>
+      </div>
+      ${stage}
     </div>
   </div>`;
 }
@@ -11582,6 +11591,16 @@ function openTl(id){
 function tlBack(){
   tlOpenId='';
   renderTime();
+}
+function saveTlStage(){
+  const p=tlProject();if(!p)return;
+  const next=String(e$('tl-stage').value||'').trim();
+  if((p.tlStage||'')===next)return;
+  p.tlStage=next;
+  tlTouch(p);
+  const prog=e$('tl-progress');
+  if(prog)prog.innerHTML=tlProgressHtml(tlStats(p,tlToday()),tlToday());
+  toast('Stage saved ✓');
 }
 function saveTlDates(){
   const p=tlProject();if(!p)return;
@@ -11671,6 +11690,7 @@ function renderTlDetail(p){
     <div class="card" style="margin-bottom:12px">
       <div class="card-nm" id="tl-name">${htmlEsc(p.name||'Project')}</div>
       <div class="card-sub" id="tl-start-show" style="margin-top:6px">${st.start?'Start '+htmlEsc(st.start):'Set the start date on the project'}</div>
+      <div class="fg" style="margin-top:12px"><label>Current stage</label><input id="tl-stage" placeholder="e.g. foundation, chunnai, pouring" value="${htmlEsc(st.stage)}" maxlength="80" onchange="saveTlStage()"></div>
       <div class="fg" style="margin-top:12px"><label>Target finish</label><input type="date" id="tl-target" value="${htmlEsc(st.target)}" onchange="saveTlDates()"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
         <div class="stat"><div class="stat-lbl">Days passed</div><div class="stat-val" id="tl-passed" style="font-size:28px;color:var(--gold)">${htmlEsc(st.passed==null?'—':String(st.passed))}</div><div class="stat-unit">days</div></div>
@@ -14180,7 +14200,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v128';
+const APP_VERSION='2026-12-15-v129';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
