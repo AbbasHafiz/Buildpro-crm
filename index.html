@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0908">
+<script>try{if(localStorage.getItem('bp_theme')==='light')document.documentElement.classList.add('bp-light')}catch(e){}</script>
 <meta http-equiv="Content-Security-Policy" content="base-uri 'self'; object-src 'none'; frame-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v124">
+<meta name="app-version" content="2026-12-15-v125">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -26,6 +27,12 @@
   --safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);
   --r:14px;
   --fs-xs:11px;--fs-sm:13px;--fs-md:15px;--fs-lg:17px;--fs-xl:20px;
+}
+html.bp-light{
+  color-scheme:light;
+  --bg:#f7f4ef;--s1:#fffdfb;--s2:#f3eee6;--s3:#e8e2d8;
+  --bor:#ddd6cb;--bor2:#cfc6b8;
+  --txt:#1c1916;--mut:#5c564e;--mut2:#7a7268;
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;overflow:hidden;background:var(--bg);}
@@ -74,6 +81,8 @@ body{color:var(--txt);font-family:'Inter',sans-serif;overscroll-behavior:none;fo
 .task-reminders .tr-hd b{font-size:var(--fs-xs);letter-spacing:.4px;text-transform:uppercase;color:var(--gold);}
 .task-reminders .tr-x{background:none;border:none;color:var(--mut);font-size:16px;cursor:pointer;padding:0 4px;line-height:1;}
 .task-reminders .tr-row{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:7px 0;border-top:1px solid rgba(255,255,255,.06);cursor:pointer;}
+html.bp-light .task-reminders{background:#f3ead6;}
+html.bp-light .task-reminders .tr-row{border-top-color:rgba(28,25,22,.08);}
 .task-reminders .tr-row:first-of-type{border-top:none;}
 .task-reminders .tr-k{font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;}
 .task-reminders .tr-t{font-size:var(--fs-sm);font-weight:650;color:var(--txt);}
@@ -385,6 +394,11 @@ select option{background:var(--s2);}
 .umenu.on{display:block;}
 .um-nm{padding:10px 13px;font-size:var(--fs-sm);font-weight:700;border-bottom:1px solid var(--bor);margin-bottom:5px;}
 .um-i{padding:10px 13px;font-size:var(--fs-md);color:var(--mut);cursor:pointer;border-radius:9px;}
+.um-theme{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.um-sw{width:36px;height:20px;border-radius:99px;background:var(--s3);border:1px solid var(--bor2);position:relative;flex-shrink:0;}
+.um-sw::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mut);}
+html.bp-light .um-sw{background:var(--gold);border-color:var(--gold);}
+html.bp-light .um-sw::after{left:18px;background:#1a1916;}
 .um-i:hover{background:var(--s3);color:var(--txt);}
 .um-i.red{color:var(--red);}
 .admin-lock{background:var(--s1);border:1px solid var(--bor);border-radius:var(--r);padding:28px 18px;text-align:center;margin-bottom:12px;}
@@ -446,6 +460,7 @@ select option{background:var(--s2);}
 
   <div class="umenu" id="umenu">
     <div class="um-nm" id="um-nm">—</div>
+    <div class="um-i um-theme" id="um-theme" role="switch" aria-checked="false" onclick="toggleLightTheme()"><span>Light theme</span><span class="um-sw" id="um-theme-sw"></span></div>
     <div class="um-i" onclick="syncNow();cMenu()">🔄 Sync Now</div>
     <div class="um-i" onclick="navTo('archive','Archive');cMenu()">📦 Archive</div>
     <div class="um-i" onclick="navTo('admin','Admin');cMenu()">🔐 Admin</div>
@@ -3916,6 +3931,25 @@ document.querySelectorAll('.sh-ov').forEach(el=>el.addEventListener('click',e=>{
   if(e.target!==el)return;
   el.classList.remove('on');
 }));
+const BP_THEME_KEY='bp_theme';
+function applyLightTheme(on){
+  document.documentElement.classList.toggle('bp-light',!!on);
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',on?'#f7f4ef':'#0a0908');
+  const sw=e$('um-theme');
+  if(sw)sw.setAttribute('aria-checked',on?'true':'false');
+}
+function toggleLightTheme(){
+  const on=!document.documentElement.classList.contains('bp-light');
+  try{localStorage.setItem(BP_THEME_KEY,on?'light':'dark');}catch(e){}
+  applyLightTheme(on);
+}
+function initLightTheme(){
+  let on=false;
+  try{on=localStorage.getItem(BP_THEME_KEY)==='light';}catch(e){}
+  applyLightTheme(on);
+}
+initLightTheme();
 function toggleMenu(){e$('umenu').classList.toggle('on');}
 function cMenu(){e$('umenu').classList.remove('on');}
 document.addEventListener('click',e=>{if(!e.target.closest('#umenu')&&!e.target.closest('.ava'))cMenu();if(!e.target.closest('.ds-wrap'))document.querySelectorAll('.ds-list').forEach(d=>d.classList.remove('on'));});
@@ -14035,7 +14069,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v124';
+const APP_VERSION='2026-12-15-v125';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
