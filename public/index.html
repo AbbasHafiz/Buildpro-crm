@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v125">
+<meta name="app-version" content="2026-12-15-v126">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11467,6 +11467,46 @@ function tlStats(p,day){
   }
   return {start,target,passed,remain,overdue,pace:tlPace(start,target,day||tlToday())};
 }
+const TL_MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function tlDaysInMonth(y,m){
+  return new Date(Date.UTC(y,m,0)).getUTCDate();
+}
+// Months in the span are the calendar months from the project start through the timeline target. Days passed in a month follow today: a past month is full, a future month is 0, and the current month is today's day of that month.
+function tlMonthRows(start,target,day){
+  const s=String(start||'').trim(),t=String(target||'').trim(),d=String(day||'').trim();
+  if(!tlStamp(s)||!tlStamp(t)||!tlStamp(d)||t<s)return [];
+  let y=+s.slice(0,4),m=+s.slice(5,7);
+  const ey=+t.slice(0,4),em=+t.slice(5,7);
+  const dy=+d.slice(0,4),dm=+d.slice(5,7),dd=+d.slice(8,10);
+  const rows=[];
+  let guard=0;
+  while((y<ey||(y===ey&&m<=em))&&guard<600){
+    const total=tlDaysInMonth(y,m);
+    let passed=0;
+    if(y<dy||(y===dy&&m<dm))passed=total;
+    else if(y>dy||(y===dy&&m>dm))passed=0;
+    else passed=Math.min(total,Math.max(0,dd));
+    rows.push({ym:y+'-'+String(m).padStart(2,'0'),label:TL_MONTHS[m-1]+' '+y,passed,total});
+    m++;if(m>12){m=1;y++;}
+    guard++;
+  }
+  return rows;
+}
+function tlMonthsHtml(rows){
+  if(!rows||!rows.length)return '';
+  return '<div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;margin-top:10px">Months</div>'+rows.map(r=>{
+    const pct=r.total?(r.passed/r.total)*100:0;
+    return `<div class="tl-mo" data-ym="${htmlEsc(r.ym)}" data-passed="${r.passed}" data-total="${r.total}" style="margin-top:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-xs)">
+        <span class="tl-mo-name">${htmlEsc(r.label)}</span>
+        <span class="tl-mo-days">${r.passed} days</span>
+      </div>
+      <div style="height:6px;border-radius:99px;background:var(--s3);margin-top:4px;overflow:hidden">
+        <div class="tl-mo-bar" style="height:100%;width:${pct}%;background:var(--gold)"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
 function tlRemainLabel(st){
   if(st.overdue!=null)return st.overdue+' overdue';
   if(st.remain!=null)return st.remain+' remaining';
@@ -11503,6 +11543,8 @@ function paintTlStats(p){
   if(remain)remain.textContent=st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain));
   if(rl)rl.textContent=st.overdue!=null?'Overdue':'Remaining';
   if(pace)pace.textContent=st.pace;
+  const months=e$('tl-months');
+  if(months)months.innerHTML=tlMonthsHtml(tlMonthRows(st.start,st.target,tlToday()));
 }
 function saveTlUpdate(){
   const p=tlProject();if(!p)return;
@@ -11571,6 +11613,7 @@ function renderTlDetail(p){
         <div class="stat"><div class="stat-lbl" id="tl-remain-lbl">${htmlEsc(st.overdue!=null?'Overdue':'Remaining')}</div><div class="stat-val" id="tl-remain" style="font-size:28px;color:var(--txt)">${htmlEsc(st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain)))}</div><div class="stat-unit">days</div></div>
       </div>
       <div style="margin-top:8px;font-size:var(--fs-sm);font-weight:700" id="tl-pace">${htmlEsc(st.pace)}</div>
+      <div id="tl-months">${tlMonthsHtml(tlMonthRows(st.start,st.target,tlToday()))}</div>
     </div>
     <div class="sec"><div class="sec-t">Updates</div></div>
     <div class="card" style="margin-bottom:12px">
@@ -11609,6 +11652,7 @@ function renderTime(){
         <span class="tl-remain">${htmlEsc(tlRemainLabel(st))}</span>
       </div>
       <div class="tl-pace" style="margin-top:4px;font-size:var(--fs-sm);font-weight:700">${htmlEsc(st.pace)}</div>
+      ${tlMonthsHtml(tlMonthRows(st.start,st.target,day))}
     </div>`;
   }).join('');
 }
@@ -14069,7 +14113,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v125';
+const APP_VERSION='2026-12-15-v126';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
