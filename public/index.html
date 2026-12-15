@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v126">
+<meta name="app-version" content="2026-12-15-v127">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -2852,7 +2852,7 @@ function refreshLoginBackendUI(){
     }
   }
   if(gBtn)gBtn.style.display=backendCfg.mode==='local'?'none':'flex';
-  if(lBtn)lBtn.style.display=backendCfg.mode==='local'?'flex':'none';
+  if(lBtn)lBtn.style.display=(backendCfg.mode==='local'||isBundledShell())?'flex':'none';
 }
 function bePickMode(mode, prefix){
   if(!SHOW_HOSTED_BACKEND_UI && mode==='hosted')mode='custom';
@@ -3042,6 +3042,14 @@ function continueOffline(){
 }
 
 function isNative(){return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());}
+// Capacitor's offline fallback is https://localhost/<errorPath> (no port). Dev servers use http and a port.
+function isBundledShell(){
+  try{
+    const h=(location.hostname||'').toLowerCase();
+    if(location.protocol==='capacitor:')return true;
+    return location.protocol==='https:'&&(h==='localhost'||h==='127.0.0.1')&&!location.port;
+  }catch(e){return false;}
+}
 function capPlugin(name){return window.Capacitor&&window.Capacitor.Plugins?window.Capacitor.Plugins[name]:null;}
 // Save a jsPDF document. On the web, triggers a normal download. In the native app,
 // jsPDF's download trick doesn't work in a WebView, so we write the file and open the share sheet.
@@ -3277,9 +3285,20 @@ function initSupa(){
     supa=null;
     setSync('error');
     const txt=e$('sync-txt');if(txt)txt.textContent='Local only — not synced';
+    if(isBundledShell()){
+      const local=readLocalData('local');
+      if(local)applyDataObject(local);
+      updateUserUI({email:'Offline',user_metadata:{full_name:'Offline user'}});
+      launchApp();
+    }
     return;
   }
   if(typeof supabase==='undefined'||!supabase.createClient){
+    if(isBundledShell()){
+      toast('No network — opened the offline copy','info');
+      continueOffline();
+      return;
+    }
     toast('Supabase SDK failed to load','err');
     return;
   }
@@ -14113,7 +14132,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v126';
+const APP_VERSION='2026-12-15-v127';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
@@ -14123,7 +14142,7 @@ function appOrigin(){
     const h=location.hostname||'';
     if(h==='abbashafiz.github.io')return location.origin+'/Buildpro-crm';
     if(h==='buildpro-crm.wasmer.app')return location.origin;
-    if(isNative())return OTA_ORIGIN;
+    if(isNative()||isBundledShell())return OTA_ORIGIN;
   }catch(e){}
   return location.origin||OTA_ORIGIN;
 }
@@ -14166,7 +14185,7 @@ async function clearCacheUpdate(){
   try{Object.keys(sessionStorage).filter(k=>k.startsWith('bp-reloaded-')).forEach(k=>sessionStorage.removeItem(k));}catch(e){}
   setTimeout(()=>{
     // Native shell may be on bundled offline copy — jump back to live OTA host.
-    if(isNative()){
+    if(isNative()||isBundledShell()){
       const host=appOrigin().replace(/\/$/,'');
       if(location.origin!==host&&!String(location.href||'').startsWith(host)){
         location.replace(host+'/');
@@ -14215,7 +14234,7 @@ async function checkAppVersion(){
       if(appliedFp===fp)return; // already reloaded for this deploy; don't loop
       localStorage.setItem('bp-applied-fp',fp);
       await wipeAppCaches();
-      if(isNative()&&location.origin!==base){location.replace(base+'/');return;}
+      if((isNative()||isBundledShell())&&location.origin!==base){location.replace(base+'/');return;}
       safeReload('deploy-fp');
       return;
     }
@@ -14226,7 +14245,7 @@ async function checkAppVersion(){
       if(applied===netVer)return; // already tried loading this version
       localStorage.setItem('bp-applied-ver',netVer);
       await wipeAppCaches();
-      if(isNative()&&location.origin!==base){location.replace(base+'/');return;}
+      if((isNative()||isBundledShell())&&location.origin!==base){location.replace(base+'/');return;}
       safeReload('app-ver');
     }
   }catch(e){}
@@ -14239,7 +14258,17 @@ function reloadForNewSW(){
   safeReload('sw');
 }
 
-if('serviceWorker' in navigator){
+if(isBundledShell()){
+  // Offline fallback serves this HTML from the APK. Other bundled files are not
+  // available while server.url is set, so a service worker must not take this page.
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))).catch(()=>{});
+  }
+  checkAppVersion();
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')checkAppVersion();
+  });
+}else if('serviceWorker' in navigator){
   // New SW took control → reload once so the installed PWA shows the Wasmer deploy.
   navigator.serviceWorker.addEventListener('controllerchange',reloadForNewSW);
   // Do NOT also reload on SW_ACTIVATED — that double-fired with controllerchange and caused loops.
