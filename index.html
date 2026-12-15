@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v123">
+<meta name="app-version" content="2026-12-15-v124">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -737,7 +737,7 @@ select option{background:var(--s2);}
     <!-- TIME / project timeline -->
     <div class="pg" id="pg-time">
       <div id="tl-list-view">
-        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Project timeline. Open a project to set its start and target finish, and to add short dated notes of what changed.</div>
+        <div style="background:rgba(232,184,75,.07);border:1px solid rgba(232,184,75,.22);border-radius:10px;padding:10px 13px;margin-bottom:8px;font-size:var(--fs-xs);color:var(--mut)">Project timeline. The start date is the one on the project. Open a project to set the target finish and short dated notes of what changed.</div>
         <input id="q-time" class="list-q" type="search" placeholder="Search project or update" oninput="renderTime()" autocomplete="off" enterkeyhint="search">
         <div id="list-time"></div>
       </div>
@@ -11394,7 +11394,7 @@ async function pdfProjStock(pid){
 }
 
 // ════ TIME — project timeline ════
-// Dates and updates live on the project (tlStart, tlTarget, tlUpdates). Saving bumps updatedAt so merge still last-write-wins the project. timeTracks is unused.
+// Start date is the project’s own start. Target and updates stay on the project (tlTarget, tlUpdates). Saving bumps updatedAt so merge still last-write-wins the project. tlStart and timeTracks are unused.
 let tlOpenId='';
 function tlToday(){
   const d=new Date();
@@ -11415,15 +11415,15 @@ function tlUpdatesOf(p){
 }
 function tlPace(start,target,day){
   const s=String(start||'').trim(),t=String(target||'').trim();
-  if(!s&&!t)return 'Add a start date and a target finish date';
-  if(!s)return 'Add a start date';
+  if(!s&&!t)return 'Set the start date on the project and add a target finish date';
+  if(!s)return 'Set the start date on the project';
   if(!t)return 'Add a target finish date';
   if(day<s)return 'Not started';
   if(day>t)return 'Need to speed up';
   return 'Good flow';
 }
 function tlStats(p,day){
-  const start=String((p&&p.tlStart)||'').trim();
+  const start=String((p&&p.start)||'').trim();
   const target=String((p&&p.tlTarget)||'').trim();
   const passed=start?(Math.max(0,tlDayDiff(start,day)||0)):null;
   let remain=null,overdue=null;
@@ -11457,11 +11457,10 @@ function tlBack(){
 }
 function saveTlDates(){
   const p=tlProject();if(!p)return;
-  p.tlStart=String(e$('tl-start').value||'').trim();
   p.tlTarget=String(e$('tl-target').value||'').trim();
   tlTouch(p);
   paintTlStats(p);
-  toast('Dates saved ✓');
+  toast('Target saved ✓');
 }
 function paintTlStats(p){
   const st=tlStats(p,tlToday());
@@ -11531,10 +11530,8 @@ function renderTlDetail(p){
   el.innerHTML=`<button type="button" class="btn btn-grey btn-sm" style="margin-bottom:10px" onclick="tlBack()">← Projects</button>
     <div class="card" style="margin-bottom:12px">
       <div class="card-nm" id="tl-name">${htmlEsc(p.name||'Project')}</div>
-      <div class="f2" style="margin-top:12px">
-        <div class="fg"><label>Start date</label><input type="date" id="tl-start" value="${htmlEsc(st.start)}" onchange="saveTlDates()"></div>
-        <div class="fg"><label>Target finish</label><input type="date" id="tl-target" value="${htmlEsc(st.target)}" onchange="saveTlDates()"></div>
-      </div>
+      <div class="card-sub" id="tl-start-show" style="margin-top:6px">${st.start?'Start '+htmlEsc(st.start):'Set the start date on the project'}</div>
+      <div class="fg" style="margin-top:12px"><label>Target finish</label><input type="date" id="tl-target" value="${htmlEsc(st.target)}" onchange="saveTlDates()"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
         <div class="stat"><div class="stat-lbl">Days passed</div><div class="stat-val" id="tl-passed" style="font-size:28px;color:var(--gold)">${htmlEsc(st.passed==null?'—':String(st.passed))}</div><div class="stat-unit">days</div></div>
         <div class="stat"><div class="stat-lbl" id="tl-remain-lbl">${htmlEsc(st.overdue!=null?'Overdue':'Remaining')}</div><div class="stat-val" id="tl-remain" style="font-size:28px;color:var(--txt)">${htmlEsc(st.overdue!=null?String(st.overdue):(st.remain==null?'—':String(st.remain)))}</div><div class="stat-unit">days</div></div>
@@ -14038,7 +14035,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v123';
+const APP_VERSION='2026-12-15-v124';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
