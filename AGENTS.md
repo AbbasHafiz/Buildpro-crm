@@ -4,7 +4,7 @@ A construction-business management app for a Pakistani contracting business.
 
 - **Web/PWA**: the entire app is a single static file, `index.html` (markup + CSS + vanilla JS inline), plus `sw.js`, `manifest.json`, and icons. No web build step, no framework, no bundler.
 - **Backend**: Supabase — Google OAuth + a single `buildpro_data` row per user (JSON blob). Default credentials are inlined for BuildPro hosted mode; clients can switch to their own project via Backend Settings (`localStorage` `bp_backend`) or optional root `config.json`. See `SELFHOST.md`.
-- **Android app**: a Capacitor wrapper. In production it loads the live PWA over-the-air from GitHub Pages `https://abbashafiz.github.io/Buildpro-crm/` (`capacitor.config.json` → `server.url`). Bundled `www/` assets are the offline fallback (`server.errorPath` → `offline.html`). Web feature updates do **not** require a new APK — only native shell/plugin changes do. Wasmer (`buildpro-crm.wasmer.app`) is a mirror; CLI deploy needs `WASMER_TOKEN`.
+- **Android app**: a Capacitor wrapper. In production it loads the live PWA over-the-air from GitHub Pages `https://abbashafiz.github.io/Buildpro-crm/` (`capacitor.config.json` → `server.url`) when that host loads. If the load fails, the shell opens the bundled full app (`server.errorPath` → `index.html` in `www/`). Web feature updates do **not** require a new APK when the phone can reach GitHub Pages — only native shell/plugin changes do. Wasmer (`buildpro-crm.wasmer.app`) is a mirror; CLI deploy needs `WASMER_TOKEN`.
 
 ## Cursor Cloud specific instructions
 

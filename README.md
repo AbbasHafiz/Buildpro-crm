@@ -20,7 +20,7 @@ The Capacitor Android shell loads the live PWA from **GitHub Pages** (`server.ur
 - **Native shell updates** (plugins, permissions, signing) → bump Android `versionCode` and ship a new APK.
 - Wasmer Edge remains a mirror. GitHub deploys need the repo **`Anybuild`** file (provider `node-static`, `static_dir: public`). In the Wasmer UI keep Project preset **`node-static`**, then Deploy.
 
-If the device is offline, Capacitor shows the bundled `offline.html`, which can retry the live host or open the last packaged local copy.
+If the device is offline, or the live host fails to load, Capacitor opens the bundled `index.html` — the full CRM packaged in the APK. With a network connection, the shell still loads the live site from `server.url`.
 
 ## Self-host for a client
 

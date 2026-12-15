@@ -8,7 +8,7 @@
   "server": {
     "url": "https://abbashafiz.github.io/Buildpro-crm/",
     "cleartext": false,
-    "errorPath": "offline.html",
+    "errorPath": "index.html",
     "allowNavigation": [
       "abbashafiz.github.io",
       "buildpro-crm.wasmer.app",
