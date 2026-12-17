@@ -1,13 +1,16 @@
 package com.buildpro.crm;
 
 import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 import java.util.HashSet;
 import java.util.Set;
@@ -20,9 +23,10 @@ public final class DueAlarms {
     public static final String EXTRA_ID = "id";
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_BODY = "body";
-    static final String CHANNEL_ID = "bp-task-due";
+    public static final String CHANNEL_ID = "bp-task-due-alert";
     private static final String PREFS = "bp-due-alarms";
     private static final String PREF_ALARMS = "alarms";
+    private static final String DATA_AUTHORITY = "com.buildpro.crm.due";
 
     private DueAlarms() {}
 
@@ -48,8 +52,8 @@ public final class DueAlarms {
         long now = System.currentTimeMillis();
         if (alarms != null) {
             for (Alarm alarm : alarms) {
-                if (alarm == null || alarm.at <= now) {
-                    if (alarm != null) cancel(app, alarm.id);
+                if (alarm == null || alarm.id == 0 || alarm.at <= now) {
+                    if (alarm != null && alarm.id != 0) cancel(app, alarm.id);
                     continue;
                 }
                 schedule(app, alarm);
@@ -68,15 +72,16 @@ public final class DueAlarms {
             JSONObject row = previous.optJSONObject(i);
             if (row == null) continue;
             int id = row.optInt("id", 0);
-            if (!keep.contains(id)) cancel(app, id);
+            if (id != 0 && !keep.contains(id)) cancel(app, id);
         }
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_ALARMS, saved.toString()).apply();
+        // commit() so a killed process still has the payload for the receiver and for reboot.
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_ALARMS, saved.toString()).commit();
     }
 
     public static void cancel(Context context, int id) {
         Context app = context.getApplicationContext();
         AlarmManager alarmManager = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent pi = pending(app, id);
+        PendingIntent pi = broadcast(app, id, null, null);
         if (alarmManager != null) alarmManager.cancel(pi);
         pi.cancel();
         NotificationManager notifications = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -92,49 +97,144 @@ public final class DueAlarms {
             JSONObject row = saved.optJSONObject(i);
             if (row == null) continue;
             Alarm alarm = new Alarm(row.optInt("id", 0), row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""));
-            if (alarm.at <= now) continue;
+            if (alarm.id == 0 || alarm.at <= now) continue;
             schedule(app, alarm);
             still.put(row);
         }
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_ALARMS, still.toString()).apply();
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_ALARMS, still.toString()).commit();
+    }
+
+    /** Posts the status-bar notification for an alarm the system delivered. Does not start the WebView. */
+    public static void deliver(Context context, Intent intent) {
+        if (context == null || intent == null) return;
+        int id = intent.getIntExtra(EXTRA_ID, 0);
+        if (id == 0 && intent.getData() != null) {
+            try {
+                id = Integer.parseInt(intent.getData().getLastPathSegment());
+            } catch (Exception ignored) {}
+        }
+        boolean ours = ACTION.equals(intent.getAction())
+            || (intent.getData() != null && DATA_AUTHORITY.equals(intent.getData().getAuthority()));
+        if (!ours && id == 0) return;
+        String title = intent.getStringExtra(EXTRA_TITLE);
+        String body = intent.getStringExtra(EXTRA_BODY);
+        Alarm saved = find(context, id);
+        if ((title == null || title.isEmpty()) && saved != null) title = saved.title;
+        if ((body == null || body.isEmpty()) && saved != null) body = saved.body;
+        if (title == null || title.isEmpty()) title = "Task due";
+        if (body == null) body = "";
+        notifyNow(context, id, title, body);
+    }
+
+    public static Alarm find(Context context, int id) {
+        if (context == null || id == 0) return null;
+        JSONArray saved = read(context.getApplicationContext());
+        for (int i = 0; i < saved.length(); i++) {
+            JSONObject row = saved.optJSONObject(i);
+            if (row == null || row.optInt("id", 0) != id) continue;
+            return new Alarm(id, row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""));
+        }
+        return null;
     }
 
     public static void notifyNow(Context context, int id, String title, String body) {
         Context app = context.getApplicationContext();
-        ensureChannel(app);
-        NotificationManager notifications = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (notifications == null) return;
-        notifications.notify(id, build(app, id, title == null || title.isEmpty() ? "Task due" : title, body == null ? "" : body));
+        PowerManager.WakeLock lock = null;
+        try {
+            PowerManager power = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            if (power != null) {
+                lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "buildpro:due");
+                lock.acquire(10_000);
+            }
+        } catch (Exception ignored) {}
+        try {
+            ensureChannel(app);
+            NotificationManager notifications = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notifications == null) return;
+            String safeTitle = title == null || title.isEmpty() ? "Task due" : title;
+            String safeBody = body == null ? "" : body;
+            try {
+                notifications.notify(id, build(app, id, safeTitle, safeBody, R.drawable.ic_stat_due));
+            } catch (Exception first) {
+                notifications.notify(id, build(app, id, safeTitle, safeBody, android.R.drawable.ic_lock_idle_alarm));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (lock != null && lock.isHeld()) lock.release();
+        }
     }
 
-    public static PendingIntent pending(Context context, int id) {
-        Intent intent = new Intent(context, DueAlarmReceiver.class);
-        intent.setAction(ACTION);
-        intent.putExtra(EXTRA_ID, id);
+    public static boolean canExact(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getApplicationContext().getSystemService(Context.ALARM_SERVICE);
+        return alarmManager != null && canExact(alarmManager);
+    }
+
+    static PendingIntent broadcast(Context context, int id, String title, String body) {
+        Intent intent = alarmIntent(context, id);
+        if (title != null) intent.putExtra(EXTRA_TITLE, title);
+        if (body != null) intent.putExtra(EXTRA_BODY, body);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getBroadcast(context, id, intent, flags);
+    }
+
+    private static Intent alarmIntent(Context context, int id) {
+        Intent intent = new Intent(context, DueAlarmReceiver.class);
+        intent.setAction(ACTION);
+        intent.setData(Uri.parse("content://" + DATA_AUTHORITY + "/" + id));
+        intent.putExtra(EXTRA_ID, id);
+        return intent;
     }
 
     private static void schedule(Context context, Alarm alarm) {
         ensureChannel(context);
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
-        Intent intent = new Intent(context, DueAlarmReceiver.class);
-        intent.setAction(ACTION);
-        intent.putExtra(EXTRA_ID, alarm.id);
-        intent.putExtra(EXTRA_TITLE, alarm.title);
-        intent.putExtra(EXTRA_BODY, alarm.body);
+        PendingIntent previous = existing(context, alarm.id);
+        if (previous != null) {
+            alarmManager.cancel(previous);
+            previous.cancel();
+        }
+        PendingIntent pendingIntent = broadcast(context, alarm.id, alarm.title, alarm.body);
+        if (canExact(alarmManager)) {
+            try {
+                PendingIntent show = showIntent(context, alarm.id);
+                alarmManager.setAlarmClock(new AlarmManager.AlarmClockInfo(alarm.at, show), pendingIntent);
+                return;
+            } catch (SecurityException ignored) {
+                // Exact alarms were refused. An inexact alarm still has to be registered.
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
+            }
+        } catch (Exception ignored) {
+            try {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
+            } catch (Exception ignored2) {}
+        }
+    }
+
+    private static PendingIntent existing(Context context, int id) {
+        Intent intent = alarmIntent(context, id);
+        int flags = PendingIntent.FLAG_NO_CREATE;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(context, id, intent, flags);
+    }
+
+    private static PendingIntent showIntent(Context context, int id) {
+        Intent launch = null;
+        try {
+            launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        } catch (Exception ignored) {}
+        if (launch == null) launch = new Intent(context, MainActivity.class);
+        launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(context, alarm.id, intent, flags);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canExact(alarmManager)) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
-        } else {
-            alarmManager.set(AlarmManager.RTC_WAKEUP, alarm.at, pendingIntent);
-        }
+        return PendingIntent.getActivity(context, id, launch, flags);
     }
 
     private static boolean canExact(AlarmManager alarmManager) {
@@ -149,24 +249,31 @@ public final class DueAlarms {
     static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager notifications = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (notifications == null || notifications.getNotificationChannel(CHANNEL_ID) != null) return;
+        if (notifications == null) return;
+        NotificationChannel existing = notifications.getNotificationChannel(CHANNEL_ID);
+        if (existing != null && existing.getImportance() >= NotificationManager.IMPORTANCE_HIGH) return;
+        if (existing != null) notifications.deleteNotificationChannel(CHANNEL_ID);
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Task due times", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Reminders at a task due time");
         channel.enableVibration(true);
-        channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         notifications.createNotificationChannel(channel);
     }
 
-    static android.app.Notification build(Context context, int id, String title, String body) {
-        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    static Notification build(Context context, int id, String title, String body, int icon) {
+        Intent launch = null;
+        try {
+            launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        } catch (Exception ignored) {}
         PendingIntent content = null;
         if (launch != null) {
+            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-            content = PendingIntent.getActivity(context, id, launch, flags);
+            content = PendingIntent.getActivity(context, id + 1, launch, flags);
         }
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_due)
+            .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
