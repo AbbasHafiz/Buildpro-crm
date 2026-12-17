@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-17-v132">
+<meta name="app-version" content="2026-12-17-v133">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -8786,10 +8786,28 @@ function requestDueTimeNotifyPermission(){
   }
   requestTaskNotifyPermission();
 }
+function dueAlarmPlugin(){return capPlugin('DueAlarm');}
+async function syncDueAlarms(now){
+  const plugin=dueAlarmPlugin();
+  if(!plugin||!plugin.sync)return false;
+  const alarms=[];
+  (D.tasks||[]).forEach(t=>{
+    if(!taskDueTimeOpen(t))return;
+    const inst=taskDueInstant(t);
+    const key=dueTimeKey(t);
+    if(!inst||dueTimeStore().dismissed[key])return;
+    if(inst.getTime()<=now.getTime()+1000)return;
+    alarms.push({id:remindNid(key),at:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t)});
+  });
+  try{await plugin.sync({alarms});return true;}catch(e){return false;}
+}
 async function cancelNativeReminder(key){
-  const LN=capPlugin('LocalNotifications');
-  if(!LN||!key)return;
+  if(!key)return;
   const id=remindNid(key);
+  const due=dueAlarmPlugin();
+  if(due&&due.cancel){try{await due.cancel({id});}catch(e){}}
+  const LN=capPlugin('LocalNotifications');
+  if(!LN)return;
   try{if(LN.cancel)await LN.cancel({notifications:[{id}]});}catch(e){}
   try{if(LN.removeDeliveredNotifications)await LN.removeDeliveredNotifications({notifications:[{id}]});}catch(e){}
 }
@@ -8969,14 +8987,8 @@ async function syncTaskReminderAlarms(){
       const copy=remindCopy(inst.stage,t);
       future.push({key,taskId:t.id,stage:inst.stage,day:inst.day,when:inst.when,title:copy.title,body:copy.body,tag:'bp-task-'+t.id+'-'+inst.stage+'-'+inst.day});
     });
-    if(taskDueTimeOpen(t)){
-      const inst=taskDueInstant(t);
-      const key=dueTimeKey(t);
-      if(inst.getTime()>now.getTime()+2000&&!dueTimeStore().dismissed[key]){
-        future.push({key,taskId:t.id,stage:'time',day:taskDueDay(t),when:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t),tag:'bp-task-due-'+key});
-      }
-    }
   });
+  await syncDueAlarms(now);
   checkDueTimeReminders(now);
   const perm=notifyPermission();
   if((perm==='granted'||perm==='native')&&dueNow.length){
@@ -9029,6 +9041,14 @@ async function showDueTimeNotification(t){
   const title=t.title||'Task due';
   const body=dueTimeBody(t);
   const tag='bp-task-due-'+dueTimeKey(t);
+  const due=dueAlarmPlugin();
+  if(due){
+    const inst=taskDueInstant(t);
+    if(due.notifyNow&&inst&&inst.getTime()<Date.now()-3000){
+      try{await due.notifyNow({id:remindNid(dueTimeKey(t)),title,body});}catch(e){}
+    }
+    return true;
+  }
   if(typeof window.__bpNotify==='function'){window.__bpNotify({title,body,tag,taskId:t.id,stage:'time'});return true;}
   if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
     try{new Notification(title,{body,tag});return true;}catch(e){}
@@ -14362,7 +14382,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-17-v132';
+const APP_VERSION='2026-12-17-v133';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
