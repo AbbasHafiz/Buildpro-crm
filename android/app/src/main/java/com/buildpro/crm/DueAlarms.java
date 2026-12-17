@@ -246,7 +246,7 @@ public final class DueAlarms {
         }
     }
 
-    static void ensureChannel(Context context) {
+    public static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager notifications = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications == null) return;
