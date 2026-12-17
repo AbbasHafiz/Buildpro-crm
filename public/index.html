@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-15-v130">
+<meta name="app-version" content="2026-12-17-v131">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -88,6 +88,9 @@ html.bp-light .task-reminders .tr-row{border-top-color:rgba(28,25,22,.08);}
 .task-reminders .tr-t{font-size:var(--fs-sm);font-weight:650;color:var(--txt);}
 .task-reminders .tr-s{font-size:var(--fs-xs);color:var(--mut);margin-top:2px;}
 .task-reminders .tr-perm{margin-top:6px;font-size:var(--fs-xs);color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+#task-due-pop{display:none;position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px;}
+#task-due-pop.on{display:flex;}
+#task-due-pop .due-card{background:var(--s1);color:var(--txt);border:1px solid var(--bor2);border-radius:16px;padding:18px;max-width:360px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.35);}
 .tb-l{display:flex;align-items:center;gap:11px;}
 .tb-logo{font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--gold);letter-spacing:2px;}
 .tb-pg{font-size:var(--fs-sm);color:var(--mut);font-weight:600;letter-spacing:.4px;text-transform:uppercase;}
@@ -457,6 +460,15 @@ html.bp-light .um-sw::after{left:18px;background:#1a1916;}
   </div>
 
   <div id="task-reminders" class="task-reminders" aria-live="polite"></div>
+  <div id="task-due-pop" role="dialog" aria-modal="true" aria-labelledby="task-due-pop-title">
+    <div class="due-card">
+      <div style="font-size:var(--fs-xs);font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--gold)">Task due</div>
+      <div id="task-due-pop-title" style="font-size:var(--fs-lg);font-weight:700;margin-top:6px"></div>
+      <div id="task-due-pop-project" style="color:var(--mut);margin-top:4px;font-size:var(--fs-sm)"></div>
+      <div id="task-due-pop-when" style="margin-top:8px;font-size:var(--fs-sm)"></div>
+      <button type="button" class="btn btn-gold" id="task-due-dismiss" style="width:100%;margin-top:14px" onclick="dismissDueTimePopup()">Dismiss</button>
+    </div>
+  </div>
 
   <div class="umenu" id="umenu">
     <div class="um-nm" id="um-nm">—</div>
@@ -2125,6 +2137,9 @@ html.bp-light .um-sw::after{left:18px;background:#1a1916;}
     <div class="f2">
       <div class="fg"><label>Start Date</label><input type="date" id="tk-start"></div>
       <div class="fg"><label>Due Date</label><input type="date" id="tk-due"></div>
+    </div>
+    <div class="fg"><label>Due time</label><input type="time" id="tk-due-time">
+      <div style="font-size:var(--fs-xs);color:var(--mut);margin-top:4px">Pops up at this time while the app is open. Leave it blank for no timed reminder. The 8:00 reminder still follows the due date.</div>
     </div>
     <div class="fg"><label>Reminder</label>
       <select id="tk-remind">
@@ -8623,18 +8638,18 @@ _${c.name||'BuildPro'} — Construction Management_`;
 
 // ════ TASKS ════
 let taskFilter='all';
-function iTask(){sv('task-eid','');const eb=e$('task-eb');if(eb)eb.classList.remove('on');const sh=e$('task-sh-t');if(sh)sh.textContent='New Task';['tk-title','tk-assign','tk-notes','tk-proj-t','tk-proj-id'].forEach(id=>sv(id,''));sv('tk-status','pending');sv('tk-priority','high');sv('tk-start',today());sv('tk-due','');sv('tk-remind','both');}
+function iTask(){sv('task-eid','');const eb=e$('task-eb');if(eb)eb.classList.remove('on');const sh=e$('task-sh-t');if(sh)sh.textContent='New Task';['tk-title','tk-assign','tk-notes','tk-proj-t','tk-proj-id'].forEach(id=>sv(id,''));sv('tk-status','pending');sv('tk-priority','high');sv('tk-start',today());sv('tk-due','');sv('tk-due-time','');sv('tk-remind','both');}
 
-function eTask(id){const r=(D.tasks||[]).find(x=>x.id===id);if(!r)return;sv('task-eid',id);const eb=e$('task-eb');if(eb)eb.classList.add('on');const sh=e$('task-sh-t');if(sh)sh.textContent='Edit Task';sv('tk-title',r.title);sv('tk-status',r.status);sv('tk-priority',r.priority);sv('tk-start',r.start||'');sv('tk-due',r.due||'');sv('tk-remind',r.remind||'both');sv('tk-assign',r.assign||'');sv('tk-notes',r.notes||'');const p=D.projects.find(x=>x.id===r.projectId);sv('tk-proj-t',p?p.name:'');sv('tk-proj-id',r.projectId||'');O('sh-task');}
+function eTask(id){const r=(D.tasks||[]).find(x=>x.id===id);if(!r)return;sv('task-eid',id);const eb=e$('task-eb');if(eb)eb.classList.add('on');const sh=e$('task-sh-t');if(sh)sh.textContent='Edit Task';sv('tk-title',r.title);sv('tk-status',r.status);sv('tk-priority',r.priority);sv('tk-start',r.start||'');sv('tk-due',r.due||'');sv('tk-due-time',taskDueTime(r));sv('tk-remind',r.remind||'both');sv('tk-assign',r.assign||'');sv('tk-notes',r.notes||'');const p=D.projects.find(x=>x.id===r.projectId);sv('tk-proj-t',p?p.name:'');sv('tk-proj-id',r.projectId||'');O('sh-task');}
 
-function saveTask(){const eid=e$('task-eid').value;const doc={id:eid||uid(),title:e$('tk-title').value,projectId:e$('tk-proj-id').value,projectName:e$('tk-proj-t').value,status:e$('tk-status').value,priority:e$('tk-priority').value,start:e$('tk-start').value,due:e$('tk-due').value,remind:e$('tk-remind')?.value||'both',assign:e$('tk-assign').value,notes:e$('tk-notes').value};if(!doc.title){toast('Enter task title','err');return;}if(doc.due&&doc.remind!=='off'&&doc.status!=='done')requestTaskNotifyPermission();if(!D.tasks)D.tasks=[];ups('tasks',doc);X('sh-task');renderTasks();updateDots();paintTaskReminderBanner();syncTaskReminderAlarms();toast(eid?'Task updated ✓':'Task saved ✓');}
+function saveTask(){const eid=e$('task-eid').value;const doc={id:eid||uid(),title:e$('tk-title').value,projectId:e$('tk-proj-id').value,projectName:e$('tk-proj-t').value,status:e$('tk-status').value,priority:e$('tk-priority').value,start:e$('tk-start').value,due:e$('tk-due').value,dueTime:taskDueTime({dueTime:e$('tk-due-time').value}),remind:e$('tk-remind')?.value||'both',assign:e$('tk-assign').value,notes:e$('tk-notes').value};if(!doc.title){toast('Enter task title','err');return;}if(doc.dueTime||(doc.due&&doc.remind!=='off'&&doc.status!=='done')){try{requestTaskNotifyPermission();}catch(e){}}if(!D.tasks)D.tasks=[];ups('tasks',doc);X('sh-task');renderTasks();updateDots();paintTaskReminderBanner();syncTaskReminderAlarms();toast(eid?'Task updated ✓':'Task saved ✓');}
 
 function renderTasks(){
   const el=e$('list-tasks');if(!el)return;
   const tasks=activeRows(D.tasks||[]);
   let rows=taskFilter==='all'?tasks:tasks.filter(r=>r.status===taskFilter);
   rows=[...rows].sort((a,b)=>((b.due||b.start||'')+(b.createdAt||'')).localeCompare((a.due||a.start||'')+(a.createdAt||'')));
-  const found=listNarrow('q-tasks',rows,r=>[r.title,r.projectName,r.assign,r.notes,r.status,r.priority,r.start,r.due]);
+  const found=listNarrow('q-tasks',rows,r=>[r.title,r.projectName,r.assign,r.notes,r.status,r.priority,r.start,r.due,r.dueTime]);
   if(!rows.length){el.innerHTML='<div class="empty"><div class="empty-i">📋</div><div class="empty-t">No tasks yet.<br>Tap + to add a task.</div></div>';updateListSelBar();return;}
   if(found.missed){el.innerHTML=listNone();updateListSelBar();return;}
   rows=found.rows;
@@ -8652,7 +8667,7 @@ function renderTasks(){
     </div>
     <div style="display:flex;gap:12px;font-size:var(--fs-xs);color:var(--mut);margin-bottom:10px">
       ${r.start?`<span>Start: ${htmlEsc(r.start)}</span>`:''}
-      ${r.due?`<span>Due: <span style="color:var(--red)">${htmlEsc(r.due)}</span></span>`:''}
+      ${r.due||taskDueTime(r)?`<span class="tk-due">Due: <span style="color:var(--red)">${htmlEsc([r.due,taskDueTime(r)].filter(Boolean).join(' '))}</span></span>`:''}
       ${r.due&&taskRemindMode(r)!=='off'?`<span>Remind 8:00</span>`:''}
     </div>
     ${r.notes?`<div style="font-size:var(--fs-sm);color:var(--mut);margin-bottom:10px">${htmlEsc(r.notes)}</div>`:''}
@@ -8680,6 +8695,26 @@ function parseDay(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/)
 function addDays(iso,n){const d=parseDay(iso);if(!d)return '';d.setDate(d.getDate()+n);return localDay(d);}
 function atHour(iso,hour){const d=parseDay(iso);if(!d)return 0;d.setHours(hour,0,0,0);return d.getTime();}
 function taskDueDay(t){const d=String(t&&t.due||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:'';}
+function taskDueTime(t){
+  const m=String(t&&t.dueTime||'').match(/^(\d{1,2}):(\d{2})/);
+  if(!m)return '';
+  return String(+m[1]).padStart(2,'0')+':'+m[2];
+}
+function taskDueInstant(t){
+  const day=taskDueDay(t),time=taskDueTime(t);
+  if(!day||!time)return null;
+  const d=parseDay(day);if(!d)return null;
+  const parts=time.split(':');
+  d.setHours(+parts[0],+parts[1],0,0);
+  return d;
+}
+function dueTimeKey(t){return (t&&t.id||'')+'|'+taskDueDay(t)+'|'+taskDueTime(t);}
+function dueTimeStore(){
+  try{const o=JSON.parse(localStorage.getItem('bp-task-due')||'{}');return {dismissed:o.dismissed||{},notified:o.notified||{}};}
+  catch(e){return {dismissed:{},notified:{}};}
+}
+function saveDueTimeStore(s){try{localStorage.setItem('bp-task-due',JSON.stringify(s));}catch(e){}}
+function taskDueTimeOpen(t){return !!(t&&!isArchived(t)&&t.status!=='done'&&taskDueInstant(t));}
 function taskRemindMode(t){
   if(t&&t.remind==='off')return 'off';
   if(t&&(t.remind==='before'||t.remind==='due'||t.remind==='both'))return t.remind;
@@ -8907,7 +8942,15 @@ async function syncTaskReminderAlarms(){
       const copy=remindCopy(inst.stage,t);
       future.push({key,taskId:t.id,stage:inst.stage,day:inst.day,when:inst.when,title:copy.title,body:copy.body,tag:'bp-task-'+t.id+'-'+inst.stage+'-'+inst.day});
     });
+    if(taskDueTimeOpen(t)){
+      const inst=taskDueInstant(t);
+      const key=dueTimeKey(t);
+      if(inst.getTime()>now.getTime()+2000&&!dueTimeStore().dismissed[key]){
+        future.push({key,taskId:t.id,stage:'time',day:taskDueDay(t),when:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t),tag:'bp-task-due-'+key});
+      }
+    }
   });
+  checkDueTimeReminders(now);
   const perm=notifyPermission();
   if((perm==='granted'||perm==='native')&&dueNow.length){
     for(const item of dueNow){
@@ -8930,12 +8973,78 @@ async function syncTaskReminderAlarms(){
   paintTaskReminderBanner();
   armReminderTimer(now);
 }
+function dueTimeBody(t){
+  return [t.projectName,taskDueDay(t),taskDueTime(t)].filter(Boolean).join(' · ');
+}
+function showDueTimePopup(t,key){
+  const pop=e$('task-due-pop');if(!pop)return;
+  pop.setAttribute('data-key',key);
+  const title=e$('task-due-pop-title'),project=e$('task-due-pop-project'),when=e$('task-due-pop-when');
+  if(title)title.textContent=t.title||'Task';
+  if(project)project.textContent=t.projectName||'—';
+  if(when)when.textContent=[taskDueDay(t),taskDueTime(t)].filter(Boolean).join(' ');
+  pop.classList.add('on');
+}
+function dismissDueTimePopup(){
+  const pop=e$('task-due-pop');if(!pop)return;
+  const key=pop.getAttribute('data-key')||'';
+  pop.classList.remove('on');
+  pop.removeAttribute('data-key');
+  if(key){
+    const s=dueTimeStore();
+    s.dismissed[key]=1;
+    saveDueTimeStore(s);
+  }
+  checkDueTimeReminders(remindNow());
+}
+async function showDueTimeNotification(t){
+  const title=t.title||'Task due';
+  const body=dueTimeBody(t);
+  const tag='bp-task-due-'+dueTimeKey(t);
+  if(typeof window.__bpNotify==='function'){window.__bpNotify({title,body,tag,taskId:t.id,stage:'time'});return true;}
+  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+    try{new Notification(title,{body,tag});return true;}catch(e){}
+  }
+  const reg=await swRegistration();
+  if(reg&&reg.showNotification&&notifyPermission()==='granted'){
+    try{await reg.showNotification(title,{body,tag,icon:'icon-192.png',data:{taskId:t.id}});return true;}catch(e){}
+  }
+  return false;
+}
+function checkDueTimeReminders(now){
+  if(!D||!Array.isArray(D.tasks))return;
+  const pop=e$('task-due-pop');
+  if(pop&&pop.classList.contains('on'))return;
+  const s=dueTimeStore();
+  for(const t of D.tasks){
+    if(!taskDueTimeOpen(t))continue;
+    const inst=taskDueInstant(t);
+    const key=dueTimeKey(t);
+    if(s.dismissed[key])continue;
+    if(inst.getTime()>now.getTime())continue;
+    showDueTimePopup(t,key);
+    if(!s.notified[key]){
+      s.notified[key]=1;
+      saveDueTimeStore(s);
+      showDueTimeNotification(t);
+    }
+    return;
+  }
+}
 function armReminderTimer(now){
   if(_remindTimer)clearTimeout(_remindTimer);
   const today=localDay(now);
   let next=atHour(today,REMIND_HOUR);
   if(next<=now.getTime())next=atHour(addDays(today,1),REMIND_HOUR);
-  const wait=Math.max(5000,Math.min(next-now.getTime(),15*60*1000));
+  const dismissed=dueTimeStore().dismissed;
+  (D&&D.tasks||[]).forEach(t=>{
+    if(!taskDueTimeOpen(t))return;
+    const inst=taskDueInstant(t);
+    if(!inst||dismissed[dueTimeKey(t)])return;
+    const ms=inst.getTime();
+    if(ms>now.getTime()&&ms<next)next=ms;
+  });
+  const wait=Math.max(1000,Math.min(next-now.getTime(),15*60*1000));
   _remindTimer=setTimeout(()=>syncTaskReminderAlarms(),wait);
 }
 function startTaskReminders(){
@@ -14225,7 +14334,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-15-v130';
+const APP_VERSION='2026-12-17-v131';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
