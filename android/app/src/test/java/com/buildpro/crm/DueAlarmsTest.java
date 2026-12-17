@@ -7,10 +7,15 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.AlarmManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.net.Uri;
+import android.os.Bundle;
 import androidx.test.core.app.ApplicationProvider;
 import org.junit.Before;
 import org.junit.Test;
@@ -19,6 +24,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlarmManager;
+import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowNotificationManager;
 
 @RunWith(RobolectricTestRunner.class)
@@ -30,23 +36,20 @@ public class DueAlarmsTest {
     public void setUp() {
         context = ApplicationProvider.getApplicationContext();
         context.getSharedPreferences("bp-due-alarms", Context.MODE_PRIVATE).edit().clear().commit();
+        ShadowAlarmManager.setCanScheduleExactAlarms(true);
     }
 
     @Test
-    public void schedulesAlarmManagerOutsideTheWebView() {
+    public void schedulesAlarmClockThatSurvivesTheStoredIntent() {
         long at = System.currentTimeMillis() + 60_000;
         DueAlarms.sync(context, new DueAlarms.Alarm[] {
             new DueAlarms.Alarm(42, at, "Pour slab", "Site A · 2026-12-17 · 16:27")
         });
 
-        ShadowAlarmManager shadow = Shadows.shadowOf((AlarmManager) context.getSystemService(Context.ALARM_SERVICE));
-        ShadowAlarmManager.ScheduledAlarm scheduled = null;
-        for (ShadowAlarmManager.ScheduledAlarm alarm : shadow.getScheduledAlarms()) {
-            if (alarm.getTriggerAtMs() == at) scheduled = alarm;
-        }
+        ShadowAlarmManager.ScheduledAlarm scheduled = alarmAt(at);
         assertNotNull(scheduled);
-        assertEquals(AlarmManager.RTC_WAKEUP, scheduled.getType());
-        assertTrue(scheduled.isAllowWhileIdle());
+        assertNotNull(scheduled.getAlarmClockInfo());
+        assertEquals(at, scheduled.getAlarmClockInfo().getTriggerTime());
         Intent saved = Shadows.shadowOf(scheduled.operation).getSavedIntent();
         assertEquals(DueAlarmReceiver.class.getName(), saved.getComponent().getClassName());
         assertEquals(DueAlarms.ACTION, saved.getAction());
@@ -55,21 +58,87 @@ public class DueAlarmsTest {
     }
 
     @Test
-    public void receiverPostsStatusBarNotificationWithoutWebView() {
-        Intent fire = new Intent(context, DueAlarmReceiver.class);
-        fire.setAction(DueAlarms.ACTION);
-        fire.putExtra(DueAlarms.EXTRA_ID, 42);
-        fire.putExtra(DueAlarms.EXTRA_TITLE, "Pour slab");
-        fire.putExtra(DueAlarms.EXTRA_BODY, "Site A · 2026-12-17 · 16:27");
-        new DueAlarmReceiver().onReceive(context, fire);
+    public void firingStoredAlarmPostsStatusBarNotification() {
+        long at = System.currentTimeMillis() + 60_000;
+        DueAlarms.sync(context, new DueAlarms.Alarm[] {
+            new DueAlarms.Alarm(42, at, "Pour slab", "Site A · 2026-12-17 · 16:27")
+        });
+        ShadowAlarmManager.ScheduledAlarm scheduled = alarmAt(at);
+        assertNotNull(scheduled);
 
-        ShadowNotificationManager notifications = Shadows.shadowOf(
-            (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE)
-        );
-        Notification posted = notifications.getNotification(42);
+        Intent stored = Shadows.shadowOf(scheduled.operation).getSavedIntent();
+        context.sendBroadcast(stored);
+        ShadowLooper.shadowMainLooper().idle();
+
+        Notification posted = notifications().getNotification(42);
+        assertNotNull("manifest receiver did not post a status-bar notification", posted);
+        assertEquals("Pour slab", String.valueOf(posted.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals("Site A · 2026-12-17 · 16:27", String.valueOf(posted.extras.getCharSequence(Notification.EXTRA_TEXT)));
+        NotificationChannel channel = ((NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE))
+            .getNotificationChannel(DueAlarms.CHANNEL_ID);
+        assertNotNull(channel);
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.getImportance());
+    }
+
+    @Test
+    public void exactDeniedStillSchedulesAndStillPosts() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false);
+        long at = System.currentTimeMillis() + 60_000;
+        DueAlarms.sync(context, new DueAlarms.Alarm[] {
+            new DueAlarms.Alarm(42, at, "Pour slab", "Site A · 2026-12-17 · 16:27")
+        });
+        ShadowAlarmManager.ScheduledAlarm scheduled = alarmAt(at);
+        assertNotNull("inexact alarm was not registered", scheduled);
+        assertNull(scheduled.getAlarmClockInfo());
+        assertTrue(scheduled.isAllowWhileIdle());
+
+        Intent stored = Shadows.shadowOf(scheduled.operation).getSavedIntent();
+        new DueAlarmReceiver().onReceive(context, stored);
+        Notification posted = notifications().getNotification(42);
+        assertNotNull(posted);
+        assertEquals("Pour slab", String.valueOf(posted.extras.getCharSequence(Notification.EXTRA_TITLE)));
+    }
+
+    @Test
+    public void strippedExtrasStillPostFromSavedPayload() {
+        long at = System.currentTimeMillis() + 60_000;
+        DueAlarms.sync(context, new DueAlarms.Alarm[] {
+            new DueAlarms.Alarm(42, at, "Pour slab", "Site A · 2026-12-17 · 16:27")
+        });
+        Intent stored = Shadows.shadowOf(alarmAt(at).operation).getSavedIntent();
+        Intent stripped = new Intent(stored);
+        stripped.replaceExtras((Bundle) null);
+        stripped.setAction(null);
+        new DueAlarmReceiver().onReceive(context, stripped);
+        Notification posted = notifications().getNotification(42);
         assertNotNull(posted);
         assertEquals("Pour slab", String.valueOf(posted.extras.getCharSequence(Notification.EXTRA_TITLE)));
         assertEquals("Site A · 2026-12-17 · 16:27", String.valueOf(posted.extras.getCharSequence(Notification.EXTRA_TEXT)));
+    }
+
+    @Test
+    public void receiverIsInTheManifest() throws Exception {
+        ActivityInfo info = context.getPackageManager().getReceiverInfo(new ComponentName(context, DueAlarmReceiver.class), 0);
+        assertNotNull(info);
+        assertEquals(DueAlarmReceiver.class.getName(), info.name);
+        assertTrue(info.exported);
+    }
+
+    @Test
+    public void rebootRestoresTheAlarm() {
+        long at = System.currentTimeMillis() + 60_000;
+        DueAlarms.sync(context, new DueAlarms.Alarm[] {
+            new DueAlarms.Alarm(42, at, "Pour slab", "Site A · 2026-12-17 · 16:27")
+        });
+        DueAlarms.cancel(context, 42);
+        assertNull(alarmAt(at));
+
+        new DueAlarmBootReceiver().onReceive(context, new Intent(Intent.ACTION_BOOT_COMPLETED));
+        ShadowAlarmManager.ScheduledAlarm restored = alarmAt(at);
+        assertNotNull(restored);
+        Intent stored = Shadows.shadowOf(restored.operation).getSavedIntent();
+        new DueAlarmReceiver().onReceive(context, stored);
+        assertEquals("Pour slab", String.valueOf(notifications().getNotification(42).extras.getCharSequence(Notification.EXTRA_TITLE)));
     }
 
     @Test
@@ -83,27 +152,35 @@ public class DueAlarmsTest {
             new DueAlarms.Alarm(8, second, "Pour slab", "Site A · 2026-12-17 · 16:29")
         });
 
-        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        ShadowAlarmManager shadow = Shadows.shadowOf(alarmManager);
-        boolean sawSecond = false;
-        for (ShadowAlarmManager.ScheduledAlarm alarm : shadow.getScheduledAlarms()) {
-            if (alarm.getTriggerAtMs() == first) throw new AssertionError("old alarm still scheduled");
-            if (alarm.getTriggerAtMs() == second) sawSecond = true;
-        }
-        assertTrue(sawSecond);
+        assertNull(alarmAt(first));
+        assertNotNull(alarmAt(second));
         assertNotNull(existing(8));
         assertNull(existing(7));
 
         DueAlarms.sync(context, new DueAlarms.Alarm[0]);
-        for (ShadowAlarmManager.ScheduledAlarm alarm : shadow.getScheduledAlarms()) {
-            if (alarm.getTriggerAtMs() == second) throw new AssertionError("cleared alarm still scheduled");
-        }
+        assertNull(alarmAt(second));
         assertNull(existing(8));
+    }
+
+    private ShadowAlarmManager shadow() {
+        return Shadows.shadowOf((AlarmManager) context.getSystemService(Context.ALARM_SERVICE));
+    }
+
+    private ShadowAlarmManager.ScheduledAlarm alarmAt(long at) {
+        for (ShadowAlarmManager.ScheduledAlarm alarm : shadow().getScheduledAlarms()) {
+            if (alarm.getTriggerAtMs() == at) return alarm;
+        }
+        return null;
+    }
+
+    private ShadowNotificationManager notifications() {
+        return Shadows.shadowOf((NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE));
     }
 
     private PendingIntent existing(int id) {
         Intent intent = new Intent(context, DueAlarmReceiver.class);
         intent.setAction(DueAlarms.ACTION);
+        intent.setData(Uri.parse("content://com.buildpro.crm.due/" + id));
         int flags = PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getBroadcast(context, id, intent, flags);
     }

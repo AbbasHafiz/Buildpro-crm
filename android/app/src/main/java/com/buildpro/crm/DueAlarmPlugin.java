@@ -1,5 +1,17 @@
 package com.buildpro.crm;
 
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -11,6 +23,22 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "DueAlarm")
 public class DueAlarmPlugin extends Plugin {
+    private static final String PREFS = "bp-due-alarms";
+
+    @PluginMethod
+    public void prepare(PluginCall call) {
+        Context ctx = getContext();
+        boolean notifications = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        boolean exact = DueAlarms.canExact(ctx);
+        boolean battery = ignoringBattery(ctx);
+        if (getActivity() != null) askNextMissing(ctx, notifications, exact, battery);
+        JSObject result = new JSObject();
+        result.put("notifications", notifications);
+        result.put("exact", exact);
+        result.put("battery", battery);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void sync(PluginCall call) {
         JSArray rows = call.getArray("alarms");
@@ -44,5 +72,48 @@ public class DueAlarmPlugin extends Plugin {
         Integer id = call.getInt("id");
         if (id != null) DueAlarms.notifyNow(getContext(), id, call.getString("title", "Task due"), call.getString("body", ""));
         call.resolve();
+    }
+
+    private void askNextMissing(Context ctx, boolean notifications, boolean exact, boolean battery) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean runtimeMissing = Build.VERSION.SDK_INT >= 33
+            && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        if (!notifications && runtimeMissing && !prefs.getBoolean("notif-asked", false)) {
+            prefs.edit().putBoolean("notif-asked", true).commit();
+            ActivityCompat.requestPermissions(getActivity(), new String[] { Manifest.permission.POST_NOTIFICATIONS }, 4101);
+            return;
+        }
+        if (!exact && !prefs.getBoolean("exact-asked", false)) {
+            prefs.edit().putBoolean("exact-asked", true).commit();
+            Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+            startSettings(intent);
+            return;
+        }
+        if (!notifications && !prefs.getBoolean("notif-settings", false)) {
+            prefs.edit().putBoolean("notif-settings", true).commit();
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+            startSettings(intent);
+            return;
+        }
+        if (!battery && !prefs.getBoolean("battery-asked", false)) {
+            prefs.edit().putBoolean("battery-asked", true).commit();
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+            startSettings(intent);
+        }
+    }
+
+    private void startSettings(Intent intent) {
+        try {
+            getActivity().startActivity(intent);
+        } catch (Exception ignored) {}
+    }
+
+    private static boolean ignoringBattery(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        PowerManager power = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+        return power != null && power.isIgnoringBatteryOptimizations(ctx.getPackageName());
     }
 }

@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-17-v133">
+<meta name="app-version" content="2026-12-17-v134">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -8773,7 +8773,16 @@ function requestTaskNotifyPermission(){
     if(p&&p.then)p.then(()=>syncTaskReminderAlarms()).catch(()=>{});
   }
 }
+let _duePermAsked=false;
+function requestDueAlarmPermissions(){
+  const plugin=dueAlarmPlugin();
+  if(!plugin||!plugin.prepare||_duePermAsked)return;
+  _duePermAsked=true;
+  Promise.resolve(plugin.prepare()).catch(()=>{});
+}
 function requestDueTimeNotifyPermission(){
+  const plugin=dueAlarmPlugin();
+  if(plugin&&plugin.prepare){requestDueAlarmPermissions();return;}
   const LN=capPlugin('LocalNotifications');
   if(LN&&LN.requestPermissions){
     const asked=LN.checkPermissions?Promise.resolve(LN.checkPermissions()):Promise.resolve({display:'prompt'});
@@ -8799,6 +8808,7 @@ async function syncDueAlarms(now){
     if(inst.getTime()<=now.getTime()+1000)return;
     alarms.push({id:remindNid(key),at:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t)});
   });
+  if(alarms.length)requestDueAlarmPermissions();
   try{await plugin.sync({alarms});return true;}catch(e){return false;}
 }
 async function cancelNativeReminder(key){
@@ -14382,7 +14392,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-17-v133';
+const APP_VERSION='2026-12-17-v134';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
