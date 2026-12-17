@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-17-v131">
+<meta name="app-version" content="2026-12-17-v132">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -3868,6 +3868,7 @@ function archiveRec(store,id,opts){
   const ts=new Date().toISOString();
   r.archived=true;r.archivedAt=ts;r.updatedAt=ts;
   if(!opts.noUi){sched();renderAll();if(store==='stock'&&typeof renderProjStockSheet==='function')renderProjStockSheet();}
+  if(store==='tasks')syncTaskReminderAlarms();
   if(!opts.quiet)toast('Archived — open Archive from the menu','ok');
   return true;
 }
@@ -3890,6 +3891,7 @@ function restoreRec(store,id){
   const r=(D[store]||[]).find(x=>x.id===id);if(!r)return;
   r.archived=false;delete r.archivedAt;r.updatedAt=new Date().toISOString();
   sched();renderAll();
+  if(store==='tasks')syncTaskReminderAlarms();
   if(store==='stock'&&typeof renderProjStockSheet==='function')renderProjStockSheet();
   toast('Restored ✓','ok');
 }
@@ -6244,6 +6246,7 @@ function del(store,id,opts){
   const quiet=!!opts.quiet,noUi=!!opts.noUi;
   const ask=msg=>{if(quiet)return true;return confirm(msg);};
   const finish=msg=>{
+    if(store==='tasks'||store==='projects')syncTaskReminderAlarms();
     if(noUi)return;
     sched();renderAll();
     if(typeof updateExpSelectBar==='function')updateExpSelectBar();
@@ -8642,7 +8645,8 @@ function iTask(){sv('task-eid','');const eb=e$('task-eb');if(eb)eb.classList.rem
 
 function eTask(id){const r=(D.tasks||[]).find(x=>x.id===id);if(!r)return;sv('task-eid',id);const eb=e$('task-eb');if(eb)eb.classList.add('on');const sh=e$('task-sh-t');if(sh)sh.textContent='Edit Task';sv('tk-title',r.title);sv('tk-status',r.status);sv('tk-priority',r.priority);sv('tk-start',r.start||'');sv('tk-due',r.due||'');sv('tk-due-time',taskDueTime(r));sv('tk-remind',r.remind||'both');sv('tk-assign',r.assign||'');sv('tk-notes',r.notes||'');const p=D.projects.find(x=>x.id===r.projectId);sv('tk-proj-t',p?p.name:'');sv('tk-proj-id',r.projectId||'');O('sh-task');}
 
-function saveTask(){const eid=e$('task-eid').value;const doc={id:eid||uid(),title:e$('tk-title').value,projectId:e$('tk-proj-id').value,projectName:e$('tk-proj-t').value,status:e$('tk-status').value,priority:e$('tk-priority').value,start:e$('tk-start').value,due:e$('tk-due').value,dueTime:taskDueTime({dueTime:e$('tk-due-time').value}),remind:e$('tk-remind')?.value||'both',assign:e$('tk-assign').value,notes:e$('tk-notes').value};if(!doc.title){toast('Enter task title','err');return;}if(doc.dueTime||(doc.due&&doc.remind!=='off'&&doc.status!=='done')){try{requestTaskNotifyPermission();}catch(e){}}if(!D.tasks)D.tasks=[];ups('tasks',doc);X('sh-task');renderTasks();updateDots();paintTaskReminderBanner();syncTaskReminderAlarms();toast(eid?'Task updated ✓':'Task saved ✓');}
+function saveTask(){const eid=e$('task-eid').value;const doc={id:eid||uid(),title:e$('tk-title').value,projectId:e$('tk-proj-id').value,projectName:e$('tk-proj-t').value,status:e$('tk-status').value,priority:e$('tk-priority').value,start:e$('tk-start').value,due:e$('tk-due').value,dueTime:taskDueTime({dueTime:e$('tk-due-time').value}),remind:e$('tk-remind')?.value||'both',assign:e$('tk-assign').value,notes:e$('tk-notes').value};if(!doc.title){toast('Enter task title','err');return;}if(doc.dueTime){try{requestDueTimeNotifyPermission();}catch(e){}}
+  else if(doc.due&&doc.remind!=='off'&&doc.status!=='done'){try{requestTaskNotifyPermission();}catch(e){}}if(!D.tasks)D.tasks=[];ups('tasks',doc);X('sh-task');renderTasks();updateDots();paintTaskReminderBanner();syncTaskReminderAlarms();toast(eid?'Task updated ✓':'Task saved ✓');}
 
 function renderTasks(){
   const el=e$('list-tasks');if(!el)return;
@@ -8769,6 +8773,26 @@ function requestTaskNotifyPermission(){
     if(p&&p.then)p.then(()=>syncTaskReminderAlarms()).catch(()=>{});
   }
 }
+function requestDueTimeNotifyPermission(){
+  const LN=capPlugin('LocalNotifications');
+  if(LN&&LN.requestPermissions){
+    const asked=LN.checkPermissions?Promise.resolve(LN.checkPermissions()):Promise.resolve({display:'prompt'});
+    asked.then(cur=>{
+      const display=cur&&cur.display;
+      if(display==='granted'||display==='denied')return null;
+      return LN.requestPermissions();
+    }).then(()=>syncTaskReminderAlarms()).catch(()=>{});
+    return;
+  }
+  requestTaskNotifyPermission();
+}
+async function cancelNativeReminder(key){
+  const LN=capPlugin('LocalNotifications');
+  if(!LN||!key)return;
+  const id=remindNid(key);
+  try{if(LN.cancel)await LN.cancel({notifications:[{id}]});}catch(e){}
+  try{if(LN.removeDeliveredNotifications)await LN.removeDeliveredNotifications({notifications:[{id}]});}catch(e){}
+}
 function openTaskReminder(id){
   const bi=[...document.querySelectorAll('.bi')].find(b=>(b.getAttribute('onclick')||'').includes("'tasks'"));
   goPage('tasks',bi||null,'Tasks & Schedule');
@@ -8887,7 +8911,9 @@ async function scheduleFutureReminders(items){
   const LN=capPlugin('LocalNotifications');
   if(LN&&LN.schedule){
     try{
-      if(LN.requestPermissions)await LN.requestPermissions();
+      if(LN.createChannel){
+        try{await LN.createChannel({id:'bp-task-due',name:'Task due times',description:'Reminders at a task due time',importance:5,visibility:1,vibration:true});}catch(e){}
+      }
       if(LN.getPending&&LN.cancel){
         const pending=await LN.getPending();
         const mine=(pending&&pending.notifications||[]).filter(n=>n.extra&&n.extra.bp==='task');
@@ -8898,8 +8924,9 @@ async function scheduleFutureReminders(items){
           id:remindNid(item.key),
           title:item.title,
           body:item.body,
+          channelId:'bp-task-due',
           schedule:{at:new Date(item.when),allowWhileIdle:true},
-          extra:{bp:'task',taskId:item.taskId}
+          extra:{bp:'task',taskId:item.taskId,kind:item.stage}
         }))});
       }
       return true;
@@ -8974,7 +9001,7 @@ async function syncTaskReminderAlarms(){
   armReminderTimer(now);
 }
 function dueTimeBody(t){
-  return [t.projectName,taskDueDay(t),taskDueTime(t)].filter(Boolean).join(' · ');
+  return [(t&&t.projectName)||'—',taskDueDay(t),taskDueTime(t)].filter(Boolean).join(' · ');
 }
 function showDueTimePopup(t,key){
   const pop=e$('task-due-pop');if(!pop)return;
@@ -8994,8 +9021,9 @@ function dismissDueTimePopup(){
     const s=dueTimeStore();
     s.dismissed[key]=1;
     saveDueTimeStore(s);
+    cancelNativeReminder(key);
   }
-  checkDueTimeReminders(remindNow());
+  syncTaskReminderAlarms();
 }
 async function showDueTimeNotification(t){
   const title=t.title||'Task due';
@@ -14334,7 +14362,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-17-v131';
+const APP_VERSION='2026-12-17-v132';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
