@@ -28,7 +28,7 @@ import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowNotificationManager;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34)
+@Config(sdk = 34, application = BuildProApp.class)
 public class DueAlarmsTest {
     private Context context;
 
@@ -37,6 +37,17 @@ public class DueAlarmsTest {
         context = ApplicationProvider.getApplicationContext();
         context.getSharedPreferences("bp-due-alarms", Context.MODE_PRIVATE).edit().clear().commit();
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
+    }
+
+    @Test
+    public void startupCreatesAChannelSoAndroidListsTheApp() {
+        assertTrue(context.getApplicationContext() instanceof BuildProApp);
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = manager.getNotificationChannel(DueAlarms.CHANNEL_ID);
+        assertNotNull("no channel means Android says the app does not send notifications", channel);
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.getImportance());
+        assertEquals("Task due times", String.valueOf(channel.getName()));
+        assertTrue(manager.getNotificationChannels().size() >= 1);
     }
 
     @Test
