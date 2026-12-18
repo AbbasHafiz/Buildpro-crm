@@ -1,5 +1,5 @@
 // Bump APP_VERSION on every release so browsers detect a new service worker.
-const APP_VERSION = '2026-12-17-v135';
+const APP_VERSION = '2026-12-18-v136';
 const CACHE = 'buildpro-' + APP_VERSION;
 const CORE = ['/manifest.json', '/icon-192.png', '/icon-512.png'];
 
@@ -24,7 +24,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
     const client = clients.find(c => /index\.html/.test(c.url)) || clients[0];
     if (client) {
-      client.postMessage({ type: 'OPEN_TASK', taskId: taskId || '' });
+      client.postMessage({ type: 'OPEN_TASK', taskId: taskId || '', askRecords: true });
       return client.focus();
     }
     if (self.clients.openWindow) return self.clients.openWindow('./index.html');
