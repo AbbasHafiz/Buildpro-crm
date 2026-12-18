@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-17-v135">
+<meta name="app-version" content="2026-12-18-v136">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -88,6 +88,11 @@ html.bp-light .task-reminders .tr-row{border-top-color:rgba(28,25,22,.08);}
 .task-reminders .tr-t{font-size:var(--fs-sm);font-weight:650;color:var(--txt);}
 .task-reminders .tr-s{font-size:var(--fs-xs);color:var(--mut);margin-top:2px;}
 .task-reminders .tr-perm{margin-top:6px;font-size:var(--fs-xs);color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.task-reminders .tr-ask{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--txt);}
+html.bp-light .task-reminders .tr-ask{border-top-color:rgba(28,25,22,.08);}
+#task-record-ask{display:none;position:fixed;inset:0;z-index:890;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px;}
+#task-record-ask.on{display:flex;}
+#task-record-ask .due-card{background:var(--s1);color:var(--txt);border:1px solid var(--bor2);border-radius:16px;padding:18px;max-width:360px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.35);}
 #task-due-pop{display:none;position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px;}
 #task-due-pop.on{display:flex;}
 #task-due-pop .due-card{background:var(--s1);color:var(--txt);border:1px solid var(--bor2);border-radius:16px;padding:18px;max-width:360px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.35);}
@@ -467,6 +472,16 @@ html.bp-light .um-sw::after{left:18px;background:#1a1916;}
       <div id="task-due-pop-project" style="color:var(--mut);margin-top:4px;font-size:var(--fs-sm)"></div>
       <div id="task-due-pop-when" style="margin-top:8px;font-size:var(--fs-sm)"></div>
       <button type="button" class="btn btn-gold" id="task-due-dismiss" style="width:100%;margin-top:14px" onclick="dismissDueTimePopup()">Dismiss</button>
+    </div>
+  </div>
+  <div id="task-record-ask" role="dialog" aria-modal="true" aria-labelledby="task-record-ask-title">
+    <div class="due-card">
+      <div id="task-record-ask-title" style="font-size:var(--fs-md);font-weight:700">Do you want to enter records?</div>
+      <div style="color:var(--mut);margin-top:6px;font-size:var(--fs-sm)">Yes opens Create New, where you can enter any record.</div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button type="button" class="btn btn-gold" id="task-record-yes" style="flex:1" onclick="acceptRecordAsk()">Yes</button>
+        <button type="button" class="btn btn-grey" id="task-record-no" style="flex:1" onclick="declineRecordAsk()">Not now</button>
+      </div>
     </div>
   </div>
 
@@ -8747,8 +8762,43 @@ function remindCopy(stage,task){
   const when=stage==='before'?'Due tomorrow':stage==='due'?'Due today':'Overdue';
   const title=stage==='overdue'?'Overdue task':stage==='before'?'Task due tomorrow':'Task due today';
   const detail=[task.projectName,task.assign,due?('due '+due):''].filter(Boolean).join(' · ');
-  const body=[task.title||'Task',detail].filter(Boolean).join(' · ');
+  const body=[task.title||'Task',detail,'Do you want to enter records?'].filter(Boolean).join(' · ');
   return {title,when,body,detail:detail||'Open the task'};
+}
+function recordAskState(){
+  try{const o=JSON.parse(localStorage.getItem('bp-task-record-ask')||'{}');return {day:o.day||'',declined:!!o.declined};}
+  catch(e){return {day:'',declined:false};}
+}
+function recordAskDeclined(){
+  const s=recordAskState();
+  return s.declined&&s.day===localDay(remindNow());
+}
+function recordAskHtml(){
+  if(recordAskDeclined())return '';
+  return `<div class="tr-ask" id="tr-record-ask"><span>Do you want to enter records?</span><button type="button" class="btn btn-gold btn-sm" style="padding:4px 8px;font-size:var(--fs-xs)" onclick="event.stopPropagation();acceptRecordAsk()">Yes</button><button type="button" class="btn btn-grey btn-sm" style="padding:4px 8px;font-size:var(--fs-xs)" onclick="event.stopPropagation();declineRecordAsk()">Not now</button></div>`;
+}
+function hideRecordAsk(){
+  const pop=e$('task-record-ask');
+  if(pop)pop.classList.remove('on');
+}
+function acceptRecordAsk(){
+  hideRecordAsk();
+  O('sh-new');
+}
+function declineRecordAsk(){
+  const fromNotice=!!(e$('task-record-ask')&&e$('task-record-ask').classList.contains('on'));
+  const taskId=e$('task-record-ask')?e$('task-record-ask').getAttribute('data-task')||'':'';
+  hideRecordAsk();
+  try{localStorage.setItem('bp-task-record-ask',JSON.stringify({day:localDay(remindNow()),declined:true}));}catch(e){}
+  paintTaskReminderBanner();
+  if(fromNotice&&taskId)openTaskReminder(taskId);
+}
+function onTaskReminderNotification(taskId){
+  if(recordAskDeclined()){openTaskReminder(taskId);return;}
+  const pop=e$('task-record-ask');
+  if(!pop){openTaskReminder(taskId);return;}
+  pop.setAttribute('data-task',taskId||'');
+  pop.classList.add('on');
 }
 function remindState(){
   try{const o=JSON.parse(localStorage.getItem('bp-task-remind')||'{}');return {sent:o.sent||{},scheduled:o.scheduled||{},dismiss:o.dismiss||{day:'',ids:{}}};}
@@ -8876,7 +8926,7 @@ function paintTaskReminderBanner(){
         <div style="min-width:0"><div class="tr-k" style="color:${color}">${htmlEsc(copy.when)}</div><div class="tr-t">${htmlEsc(t.title)}</div><div class="tr-s">${htmlEsc(copy.detail)}</div></div>
         <button type="button" class="tr-x" onclick="event.stopPropagation();dismissTaskReminder('${jsq(t.id)}')" aria-label="Hide this reminder">×</button>
       </div>`;
-    }).join('')+permHtml;
+    }).join('')+recordAskHtml()+permHtml;
   el.classList.add('on');
 }
 function dismissAllTaskReminders(){
@@ -9109,6 +9159,16 @@ function startTaskReminders(){
   paintTaskReminderBanner();
   if(_remindStarted)return;
   _remindStarted=true;
+  const LN=capPlugin('LocalNotifications');
+  if(LN&&LN.addListener){
+    try{
+      LN.addListener('localNotificationActionPerformed',ev=>{
+        const extra=ev&&ev.notification&&ev.notification.extra||{};
+        if(extra.bp!=='task'||extra.kind==='time')return;
+        onTaskReminderNotification(extra.taskId||'');
+      });
+    }catch(e){}
+  }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTaskReminderAlarms();});
   syncTaskReminderAlarms();
 }
@@ -14392,7 +14452,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-17-v135';
+const APP_VERSION='2026-12-18-v136';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
@@ -14538,7 +14598,10 @@ if(isBundledShell()){
       reloadForNewSW();
     }
     if(ev.data&&ev.data.type==='OPEN_TASK'){
-      try{openTaskReminder(ev.data.taskId||'');}catch(e){}
+      try{
+        if(ev.data.askRecords)onTaskReminderNotification(ev.data.taskId||'');
+        else openTaskReminder(ev.data.taskId||'');
+      }catch(e){}
     }
   });
 
