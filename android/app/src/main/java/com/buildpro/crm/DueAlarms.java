@@ -23,6 +23,9 @@ public final class DueAlarms {
     public static final String EXTRA_ID = "id";
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_BODY = "body";
+    public static final String EXTRA_TASK = "taskId";
+    public static final String EXTRA_KIND = "kind";
+    public static final String EXTRA_BP = "bp";
     public static final String CHANNEL_ID = "bp-task-due-alert";
     private static final String PREFS = "bp-due-alarms";
     private static final String PREF_ALARMS = "alarms";
@@ -35,12 +38,20 @@ public final class DueAlarms {
         public final long at;
         public final String title;
         public final String body;
+        public final String taskId;
+        public final String kind;
 
         public Alarm(int id, long at, String title, String body) {
+            this(id, at, title, body, "", "");
+        }
+
+        public Alarm(int id, long at, String title, String body, String taskId, String kind) {
             this.id = id;
             this.at = at;
             this.title = title == null || title.isEmpty() ? "Task due" : title;
             this.body = body == null ? "" : body;
+            this.taskId = taskId == null ? "" : taskId;
+            this.kind = kind == null ? "" : kind;
         }
     }
 
@@ -53,7 +64,8 @@ public final class DueAlarms {
         if (alarms != null) {
             for (Alarm alarm : alarms) {
                 if (alarm == null || alarm.id == 0 || alarm.at <= now) {
-                    if (alarm != null && alarm.id != 0) cancel(app, alarm.id);
+                    // Drop the alarm only. A notification that already posted must stay in the shade.
+                    if (alarm != null && alarm.id != 0) cancelAlarm(app, alarm.id);
                     continue;
                 }
                 schedule(app, alarm);
@@ -64,6 +76,8 @@ public final class DueAlarms {
                     row.put("at", alarm.at);
                     row.put("title", alarm.title);
                     row.put("body", alarm.body);
+                    row.put("taskId", alarm.taskId);
+                    row.put("kind", alarm.kind);
                     saved.put(row);
                 } catch (Exception ignored) {}
             }
@@ -72,20 +86,25 @@ public final class DueAlarms {
             JSONObject row = previous.optJSONObject(i);
             if (row == null) continue;
             int id = row.optInt("id", 0);
-            if (id != 0 && !keep.contains(id)) cancel(app, id);
+            if (id != 0 && !keep.contains(id)) cancelAlarm(app, id);
         }
         // commit() so a killed process still has the payload for the receiver and for reboot.
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_ALARMS, saved.toString()).commit();
     }
 
     public static void cancel(Context context, int id) {
+        cancelAlarm(context, id);
+        NotificationManager notifications = (NotificationManager) context.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (notifications != null) notifications.cancel(id);
+    }
+
+    /** Cancels a pending alarm and leaves any notification already in the shade. */
+    public static void cancelAlarm(Context context, int id) {
         Context app = context.getApplicationContext();
         AlarmManager alarmManager = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent pi = broadcast(app, id, null, null);
+        PendingIntent pi = broadcast(app, id, null, null, "", "");
         if (alarmManager != null) alarmManager.cancel(pi);
         pi.cancel();
-        NotificationManager notifications = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (notifications != null) notifications.cancel(id);
     }
 
     public static void restore(Context context) {
@@ -96,7 +115,7 @@ public final class DueAlarms {
         for (int i = 0; i < saved.length(); i++) {
             JSONObject row = saved.optJSONObject(i);
             if (row == null) continue;
-            Alarm alarm = new Alarm(row.optInt("id", 0), row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""));
+            Alarm alarm = new Alarm(row.optInt("id", 0), row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""), row.optString("taskId", ""), row.optString("kind", ""));
             if (alarm.id == 0 || alarm.at <= now) continue;
             schedule(app, alarm);
             still.put(row);
@@ -118,12 +137,16 @@ public final class DueAlarms {
         if (!ours && id == 0) return;
         String title = intent.getStringExtra(EXTRA_TITLE);
         String body = intent.getStringExtra(EXTRA_BODY);
+        String taskId = intent.getStringExtra(EXTRA_TASK);
+        String kind = intent.getStringExtra(EXTRA_KIND);
         Alarm saved = find(context, id);
         if ((title == null || title.isEmpty()) && saved != null) title = saved.title;
         if ((body == null || body.isEmpty()) && saved != null) body = saved.body;
+        if ((taskId == null || taskId.isEmpty()) && saved != null) taskId = saved.taskId;
+        if ((kind == null || kind.isEmpty()) && saved != null) kind = saved.kind;
         if (title == null || title.isEmpty()) title = "Task due";
         if (body == null) body = "";
-        notifyNow(context, id, title, body);
+        notifyNow(context, id, title, body, taskId, kind);
     }
 
     public static Alarm find(Context context, int id) {
@@ -132,12 +155,16 @@ public final class DueAlarms {
         for (int i = 0; i < saved.length(); i++) {
             JSONObject row = saved.optJSONObject(i);
             if (row == null || row.optInt("id", 0) != id) continue;
-            return new Alarm(id, row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""));
+            return new Alarm(id, row.optLong("at", 0), row.optString("title", ""), row.optString("body", ""), row.optString("taskId", ""), row.optString("kind", ""));
         }
         return null;
     }
 
     public static void notifyNow(Context context, int id, String title, String body) {
+        notifyNow(context, id, title, body, "", "");
+    }
+
+    public static void notifyNow(Context context, int id, String title, String body, String taskId, String kind) {
         Context app = context.getApplicationContext();
         PowerManager.WakeLock lock = null;
         try {
@@ -154,9 +181,9 @@ public final class DueAlarms {
             String safeTitle = title == null || title.isEmpty() ? "Task due" : title;
             String safeBody = body == null ? "" : body;
             try {
-                notifications.notify(id, build(app, id, safeTitle, safeBody, R.drawable.ic_stat_due));
+                notifications.notify(id, build(app, id, safeTitle, safeBody, R.drawable.ic_stat_due, taskId, kind));
             } catch (Exception first) {
-                notifications.notify(id, build(app, id, safeTitle, safeBody, android.R.drawable.ic_lock_idle_alarm));
+                notifications.notify(id, build(app, id, safeTitle, safeBody, android.R.drawable.ic_lock_idle_alarm, taskId, kind));
             }
         } catch (Exception ignored) {
         } finally {
@@ -169,10 +196,12 @@ public final class DueAlarms {
         return alarmManager != null && canExact(alarmManager);
     }
 
-    static PendingIntent broadcast(Context context, int id, String title, String body) {
+    static PendingIntent broadcast(Context context, int id, String title, String body, String taskId, String kind) {
         Intent intent = alarmIntent(context, id);
         if (title != null) intent.putExtra(EXTRA_TITLE, title);
         if (body != null) intent.putExtra(EXTRA_BODY, body);
+        if (taskId != null) intent.putExtra(EXTRA_TASK, taskId);
+        if (kind != null) intent.putExtra(EXTRA_KIND, kind);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getBroadcast(context, id, intent, flags);
@@ -195,7 +224,7 @@ public final class DueAlarms {
             alarmManager.cancel(previous);
             previous.cancel();
         }
-        PendingIntent pendingIntent = broadcast(context, alarm.id, alarm.title, alarm.body);
+        PendingIntent pendingIntent = broadcast(context, alarm.id, alarm.title, alarm.body, alarm.taskId, alarm.kind);
         if (canExact(alarmManager)) {
             try {
                 PendingIntent show = showIntent(context, alarm.id);
@@ -251,23 +280,29 @@ public final class DueAlarms {
         NotificationManager notifications = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications == null) return;
         NotificationChannel existing = notifications.getNotificationChannel(CHANNEL_ID);
-        if (existing != null && existing.getImportance() >= NotificationManager.IMPORTANCE_HIGH) return;
-        if (existing != null) notifications.deleteNotificationChannel(CHANNEL_ID);
+        if (existing != null && existing.getImportance() < NotificationManager.IMPORTANCE_HIGH) notifications.deleteNotificationChannel(CHANNEL_ID);
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Task due times", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Reminders at a task due time");
+        channel.setDescription("8:00 task reminders and reminders at a task due time");
         channel.enableVibration(true);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         notifications.createNotificationChannel(channel);
     }
 
     static Notification build(Context context, int id, String title, String body, int icon) {
+        return build(context, id, title, body, icon, "", "");
+    }
+
+    static Notification build(Context context, int id, String title, String body, int icon, String taskId, String kind) {
         Intent launch = null;
         try {
             launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         } catch (Exception ignored) {}
         PendingIntent content = null;
         if (launch != null) {
-            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            launch.putExtra(EXTRA_BP, "task");
+            launch.putExtra(EXTRA_TASK, taskId == null ? "" : taskId);
+            launch.putExtra(EXTRA_KIND, kind == null ? "" : kind);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
             content = PendingIntent.getActivity(context, id + 1, launch, flags);

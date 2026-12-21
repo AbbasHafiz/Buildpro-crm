@@ -39,7 +39,11 @@
 
         <receiver
             android:name=".DueAlarmReceiver"
-            android:exported="true" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.buildpro.crm.DUE_ALARM" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".DueAlarmBootReceiver"
             android:exported="true">

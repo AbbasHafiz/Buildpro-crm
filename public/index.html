@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-18-v136">
+<meta name="app-version" content="2026-12-21-v137">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -3607,6 +3607,7 @@ async function pullRemote(){
       try{renderAll();refreshProfileUI();}catch(e){}
       applyingRemote=false;
       setSync('synced');
+      if(typeof syncTaskReminderAlarms==='function')syncTaskReminderAlarms();
     }
   }catch(e){applyingRemote=false;}
 }
@@ -8704,8 +8705,9 @@ function markDone(id){const r=(D.tasks||[]).find(x=>x.id===id);if(!r)return;r.st
 
 // ════ TASK REMINDERS ════
 // Existing tasks with a due date remind at 08:00 local time. The banner stays on every
-// screen. A system notification is used when the browser or an already-installed
-// Capacitor local-notification plugin can deliver it after the app is closed.
+// screen. On Android the DueAlarm plugin schedules both the 8:00 reminder and a task
+// due time with AlarmManager, and the manifest receiver posts the notification after
+// the app is closed. The browser still uses the service worker or Notification API.
 const REMIND_HOUR=8;
 let _remindTimer=null,_remindStarted=false,_remindSig='';
 function remindNow(){return window.__bpRemindNow instanceof Date?new Date(window.__bpRemindNow.getTime()):new Date();}
@@ -8846,20 +8848,42 @@ function requestDueTimeNotifyPermission(){
   requestTaskNotifyPermission();
 }
 function dueAlarmPlugin(){return capPlugin('DueAlarm');}
-async function syncDueAlarms(now){
+async function syncDueAlarms(now,future,dueNow){
   const plugin=dueAlarmPlugin();
   if(!plugin||!plugin.sync)return false;
   const alarms=[];
+  (future||[]).forEach(item=>{
+    if(!item||!item.when||item.when<=now.getTime())return;
+    alarms.push({id:remindNid(item.key),at:item.when,title:item.title,body:item.body,taskId:item.taskId||'',kind:item.stage||''});
+  });
   (D.tasks||[]).forEach(t=>{
     if(!taskDueTimeOpen(t))return;
     const inst=taskDueInstant(t);
     const key=dueTimeKey(t);
     if(!inst||dueTimeStore().dismissed[key])return;
-    if(inst.getTime()<=now.getTime()+1000)return;
-    alarms.push({id:remindNid(key),at:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t)});
+    if(inst.getTime()<=now.getTime())return;
+    alarms.push({id:remindNid(key),at:inst.getTime(),title:t.title||'Task due',body:dueTimeBody(t),taskId:t.id,kind:'time'});
   });
-  if(alarms.length)requestDueAlarmPermissions();
-  try{await plugin.sync({alarms});return true;}catch(e){return false;}
+  const watching=(D.tasks||[]).some(t=>taskReminderOpen(t)||taskDueTimeOpen(t));
+  if(watching)requestDueAlarmPermissions();
+  try{await plugin.sync({alarms});}catch(e){return false;}
+  if(plugin.notifyNow){
+    for(const item of dueNow||[]){
+      const copy=remindCopy(item.stage,item.task);
+      try{await plugin.notifyNow({id:remindNid(item.key),title:copy.title,body:copy.body,taskId:item.task.id,kind:item.stage});}
+      catch(e){return false;}
+    }
+  }
+  return true;
+}
+async function consumeReminderTap(){
+  const plugin=dueAlarmPlugin();
+  if(!plugin||!plugin.consumeTap)return;
+  try{
+    const tap=await plugin.consumeTap();
+    if(!tap||!tap.taskId||!tap.kind||tap.kind==='time')return;
+    onTaskReminderNotification(tap.taskId);
+  }catch(e){}
 }
 async function cancelNativeReminder(key){
   if(!key)return;
@@ -9029,7 +9053,13 @@ async function scheduleFutureReminders(items){
   }
   return false;
 }
-async function syncTaskReminderAlarms(){
+let _remindChain=Promise.resolve();
+function syncTaskReminderAlarms(){
+  const run=_remindChain.then(()=>syncTaskReminderAlarmsOnce(),()=>syncTaskReminderAlarmsOnce());
+  _remindChain=run.catch(()=>{});
+  return run;
+}
+async function syncTaskReminderAlarmsOnce(){
   if(!D||!Array.isArray(D.tasks))return;
   const now=remindNow();
   const today=localDay(now);
@@ -9040,7 +9070,9 @@ async function syncTaskReminderAlarms(){
     const stage=taskNotifyStage(t,today,now);
     if(stage){
       const key=remindKey(t,stage,today);
-      if(!s.sent[key]&&!s.scheduled[key])dueNow.push({task:t,stage,day:today,key});
+      // A previously scheduled alarm is cancelled once its time has passed. Post now
+      // so an open app, or a missed alarm, still reaches the status bar.
+      if(!s.sent[key])dueNow.push({task:t,stage,day:today,key});
     }
     futureReminderInstants(t,now).forEach(inst=>{
       const key=remindKey(t,inst.stage,inst.day);
@@ -9048,26 +9080,35 @@ async function syncTaskReminderAlarms(){
       future.push({key,taskId:t.id,stage:inst.stage,day:inst.day,when:inst.when,title:copy.title,body:copy.body,tag:'bp-task-'+t.id+'-'+inst.stage+'-'+inst.day});
     });
   });
-  await syncDueAlarms(now);
+  const native=await syncDueAlarms(now,future,dueNow);
   checkDueTimeReminders(now);
   const perm=notifyPermission();
-  if((perm==='granted'||perm==='native')&&dueNow.length){
-    for(const item of dueNow){
-      const ok=await showTaskNotification(item.task,item.stage,item.day);
-      if(ok)s.sent[item.key]=1;
-    }
+  if(native){
+    dueNow.forEach(item=>{s.sent[item.key]=1;});
+    const keep={};
+    future.forEach(f=>{s.scheduled[f.key]=1;keep[f.key]=1;});
+    Object.keys(s.scheduled).forEach(k=>{if(!keep[k])delete s.scheduled[k];});
     saveRemindState(s);
-  }
-  const sig=future.map(f=>f.key+'@'+f.when).join('|');
-  if(sig!==_remindSig&&(perm==='granted'||perm==='native')){
-    const ok=await scheduleFutureReminders(future);
-    if(ok){
-      const keep={};
-      future.forEach(f=>{s.scheduled[f.key]=1;keep[f.key]=1;});
-      Object.keys(s.scheduled).forEach(k=>{if(!keep[k])delete s.scheduled[k];});
+    _remindSig=future.map(f=>f.key+'@'+f.when).join('|');
+  }else{
+    if((perm==='granted'||perm==='native')&&dueNow.length){
+      for(const item of dueNow){
+        const ok=await showTaskNotification(item.task,item.stage,item.day);
+        if(ok)s.sent[item.key]=1;
+      }
       saveRemindState(s);
     }
-    _remindSig=sig;
+    const sig=future.map(f=>f.key+'@'+f.when).join('|');
+    if(sig!==_remindSig&&(perm==='granted'||perm==='native')){
+      const ok=await scheduleFutureReminders(future);
+      if(ok){
+        const keep={};
+        future.forEach(f=>{s.scheduled[f.key]=1;keep[f.key]=1;});
+        Object.keys(s.scheduled).forEach(k=>{if(!keep[k])delete s.scheduled[k];});
+        saveRemindState(s);
+      }
+      _remindSig=sig;
+    }
   }
   paintTaskReminderBanner();
   armReminderTimer(now);
@@ -9102,12 +9143,11 @@ async function showDueTimeNotification(t){
   const body=dueTimeBody(t);
   const tag='bp-task-due-'+dueTimeKey(t);
   const due=dueAlarmPlugin();
-  if(due){
+  if(due&&due.notifyNow){
     const inst=taskDueInstant(t);
-    if(due.notifyNow&&inst&&inst.getTime()<Date.now()-3000){
-      try{await due.notifyNow({id:remindNid(dueTimeKey(t)),title,body});}catch(e){}
-    }
-    return true;
+    if(!inst||inst.getTime()>remindNow().getTime())return true;
+    try{await due.notifyNow({id:remindNid(dueTimeKey(t)),title,body,taskId:t.id,kind:'time'});return true;}
+    catch(e){return false;}
   }
   if(typeof window.__bpNotify==='function'){window.__bpNotify({title,body,tag,taskId:t.id,stage:'time'});return true;}
   if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
@@ -9169,8 +9209,9 @@ function startTaskReminders(){
       });
     }catch(e){}
   }
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTaskReminderAlarms();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncTaskReminderAlarms();consumeReminderTap();}});
   syncTaskReminderAlarms();
+  consumeReminderTap();
 }
 
 // ════ WORKER JOBS / WORK ORDERS ════
@@ -14452,7 +14493,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-18-v136';
+const APP_VERSION='2026-12-21-v137';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
