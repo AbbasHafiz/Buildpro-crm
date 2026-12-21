@@ -50,7 +50,7 @@ public class DueAlarmPlugin extends Plugin {
                     int id = row.optInt("id", 0);
                     long at = row.optLong("at", 0);
                     if (id == 0 || at == 0) continue;
-                    alarms.add(new DueAlarms.Alarm(id, at, row.optString("title", ""), row.optString("body", "")));
+                    alarms.add(new DueAlarms.Alarm(id, at, row.optString("title", ""), row.optString("body", ""), row.optString("taskId", ""), row.optString("kind", "")));
                 } catch (Exception ignored) {}
             }
         }
@@ -70,8 +70,24 @@ public class DueAlarmPlugin extends Plugin {
     @PluginMethod
     public void notifyNow(PluginCall call) {
         Integer id = call.getInt("id");
-        if (id != null) DueAlarms.notifyNow(getContext(), id, call.getString("title", "Task due"), call.getString("body", ""));
+        if (id != null) DueAlarms.notifyNow(getContext(), id, call.getString("title", "Task due"), call.getString("body", ""), call.getString("taskId", ""), call.getString("kind", ""));
         call.resolve();
+    }
+
+    @PluginMethod
+    public void consumeTap(PluginCall call) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String raw = prefs.getString("tap", "");
+        prefs.edit().remove("tap").commit();
+        JSObject result = new JSObject();
+        if (raw != null && !raw.isEmpty()) {
+            try {
+                JSONObject row = new JSONObject(raw);
+                result.put("taskId", row.optString("taskId", ""));
+                result.put("kind", row.optString("kind", ""));
+            } catch (Exception ignored) {}
+        }
+        call.resolve(result);
     }
 
     private void askNextMissing(Context ctx, boolean notifications, boolean exact, boolean battery) {

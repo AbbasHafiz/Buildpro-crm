@@ -173,6 +173,22 @@ public class DueAlarmsTest {
         assertNull(existing(8));
     }
 
+    @Test
+    public void droppingAFiredAlarmLeavesTheNotification() {
+        long at = System.currentTimeMillis() + 60_000;
+        DueAlarms.sync(context, new DueAlarms.Alarm[] {
+            new DueAlarms.Alarm(42, at, "Pour slab", "Site A · due 2026-12-21 · Do you want to enter records?", "task1", "due")
+        });
+        Intent stored = Shadows.shadowOf(alarmAt(at).operation).getSavedIntent();
+        new DueAlarmReceiver().onReceive(context, stored);
+        assertNotNull(notifications().getNotification(42));
+
+        DueAlarms.sync(context, new DueAlarms.Alarm[0]);
+        assertNull(alarmAt(at));
+        assertNotNull("resync must not clear a notification that already arrived", notifications().getNotification(42));
+        assertEquals("Pour slab", String.valueOf(notifications().getNotification(42).extras.getCharSequence(Notification.EXTRA_TITLE)));
+    }
+
     private ShadowAlarmManager shadow() {
         return Shadows.shadowOf((AlarmManager) context.getSystemService(Context.ALARM_SERVICE));
     }
