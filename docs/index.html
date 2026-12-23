@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-21-v137">
+<meta name="app-version" content="2026-12-23-v138">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11981,18 +11981,59 @@ function renderTlDetail(p){
     <div id="tl-updates"></div>`;
   renderTlUpdates(p);
 }
+let tlCardOpen={};
+function toggleTlCard(id){
+  if(!id)return;
+  tlCardOpen[id]=!tlCardOpen[id];
+  renderTime();
+}
+function tlLatestKey(p){
+  let best='';
+  tlUpdatesOf(p).forEach(u=>{
+    const d=String(u.date||'').trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+    const stamp=d+'T'+(u.updatedAt||u.createdAt||'');
+    if(stamp>best)best=stamp;
+  });
+  if(best)return best;
+  return String((p&&p.updatedAt)||'');
+}
+function tlByLatest(a,b){
+  return tlLatestKey(b).localeCompare(tlLatestKey(a))||String((a&&a.name)||'').localeCompare(String((b&&b.name)||''));
+}
+function tlCardUpdatesHtml(p){
+  const rows=tlUpdatesOf(p).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
+  if(!rows.length)return '<div class="tl-card-updates" style="font-size:var(--fs-xs);color:var(--mut);margin-top:8px">No updates yet.</div>';
+  return '<div class="tl-card-updates" style="margin-top:8px">'+rows.map(u=>`<div class="tl-card-up" style="padding:6px 0;border-top:1px solid var(--bor)">
+      <div style="font-size:var(--fs-xs);color:var(--mut)">${htmlEsc(u.date||'—')}</div>
+      <div style="font-size:var(--fs-sm);margin-top:2px">${htmlEsc(u.text||'')}</div>
+    </div>`).join('')+'</div>';
+}
 function tlRowHtml(p,day){
   const st=tlStats(p,day);
-  return `<div class="card tl-row" data-id="${htmlEsc(p.id)}" onclick="openTl('${jsq(p.id)}')" style="cursor:pointer">
-      <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
-      <div class="card-sub tl-start">Start ${htmlEsc(st.start||'—')}</div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:var(--fs-sm)">
-        <span class="tl-passed">${htmlEsc(st.passed==null?'—':String(st.passed))} passed</span>
-        <span class="tl-remain">${htmlEsc(tlRemainLabel(st))}</span>
-      </div>
-      <div class="tl-pace" style="margin-top:4px;font-size:var(--fs-sm);font-weight:700">${htmlEsc(st.pace)}</div>
+  const open=!!tlCardOpen[p.id];
+  const body=open?`<div class="tl-card-body">
       ${tlProgressHtml(st,day)}
+      <div class="tl-target" style="margin-top:8px;font-size:var(--fs-sm)">Target ${htmlEsc(st.target||'—')}</div>
       ${tlMonthsHtml(tlMonthRows(st.start,st.target,day))}
+      <div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;margin-top:10px">Updates</div>
+      ${tlCardUpdatesHtml(p)}
+      <button type="button" class="btn btn-grey btn-sm" style="margin-top:10px" onclick="event.stopPropagation();openTl('${jsq(p.id)}')">Open project</button>
+    </div>`:'';
+  return `<div class="card tl-row" data-id="${htmlEsc(p.id)}" data-open="${open?'1':'0'}">
+      <button type="button" class="tl-card-toggle" aria-expanded="${open?'true':'false'}" onclick="toggleTlCard('${jsq(p.id)}')" style="display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+          <div class="card-nm">${htmlEsc(p.name||'Project')}</div>
+          <span class="tl-card-chev" aria-hidden="true" style="color:var(--mut);font-size:var(--fs-sm)">${open?'▾':'▸'}</span>
+        </div>
+        <div class="card-sub tl-start">Start ${htmlEsc(st.start||'—')}</div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:var(--fs-sm)">
+          <span class="tl-passed">${htmlEsc(st.passed==null?'—':String(st.passed))} passed</span>
+          <span class="tl-remain">${htmlEsc(tlRemainLabel(st))}</span>
+        </div>
+        <div class="tl-pace" style="margin-top:4px;font-size:var(--fs-sm);font-weight:700">${htmlEsc(st.pace)}</div>
+      </button>
+      ${body}
     </div>`;
 }
 function tlSearchParts(p){
@@ -12016,8 +12057,8 @@ function renderTime(){
     el.innerHTML='<div class="empty"><div class="empty-i">⏱</div><div class="empty-t">No projects yet.<br>Add a project, then open it here.</div></div>';
     return;
   }
-  const active=projects.filter(p=>!p.completed);
-  const done=projects.filter(p=>!!p.completed);
+  const active=projects.filter(p=>!p.completed).sort(tlByLatest);
+  const done=projects.filter(p=>!!p.completed).sort(tlByLatest);
   const found=listNarrow('q-time',active,tlSearchParts);
   const q=listQ('q-time');
   let main='';
@@ -14493,7 +14534,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-21-v137';
+const APP_VERSION='2026-12-23-v138';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
