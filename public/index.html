@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-23-v138">
+<meta name="app-version" content="2026-12-24-v139">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -7868,7 +7868,9 @@ function drawPdfGrandTotal(doc,y,label,amountText,opts){
   opts=opts||{};
   const h=opts.h||18;
   const pw=210;
-  if(y+h>272){doc.addPage();y=20;}
+  const maxBottom=opts.maxY!=null?opts.maxY:272;
+  const nextY=opts.nextY!=null?opts.nextY:20;
+  if(y+h>maxBottom){doc.addPage();y=nextY;}
   const tone=opts.tone||'gold'; // gold | dark | red | green
   if(tone==='dark')doc.setFillColor(40,38,34);
   else if(tone==='red')doc.setFillColor(200,55,55);
@@ -7887,8 +7889,11 @@ function drawPdfGrandTotal(doc,y,label,amountText,opts){
 }
 
 /** Prominent agreement PDF section heading — tan bar + gold accent + dark bold title. Returns new y. */
-function drawAgrPdfHead(doc,title,y){
-  if(y>252){doc.addPage();y=20;}
+function drawAgrPdfHead(doc,title,y,opts){
+  opts=opts||{};
+  const maxY=opts.maxY!=null?opts.maxY:252;
+  const nextY=opts.nextY!=null?opts.nextY:20;
+  if(y>maxY){doc.addPage();y=nextY;}
   const h=11;
   doc.setFillColor(235,228,214);doc.rect(14,y-4,182,h,'F');
   doc.setFillColor(232,184,75);doc.rect(14,y-4,3.5,h,'F');
@@ -8134,6 +8139,15 @@ async function pdfAgr(id){
   const r=D.agreements.find(x=>x.id===id);if(!r)return;
   const co2=D.company||{};const doc=bPDF();const pw=210;
   const style=r.printStyle||'digital';
+  // Shields Associates letterhead (A4): header ends ~30mm; footer rule starts ~32.5mm from the bottom.
+  const lh=style==='letterhead';
+  const agrMaxY=lh?258:280;
+  const agrHeadMaxY=lh?244:252;
+  const agrNextY=lh?40:20;
+  const agrHeadOpts=lh?{maxY:agrHeadMaxY,nextY:agrNextY}:undefined;
+  const agrNeed=(need)=>{
+    if(y+(need||8)>agrMaxY){doc.addPage();y=agrNextY;}
+  };
 
   let y=20;
 
@@ -8213,21 +8227,36 @@ async function pdfAgr(id){
 
       const imgData=canvas.toDataURL('image/jpeg',0.95);
       const imgHmm=canvas.height/pxPerMm;
-      if(startY+imgHmm>252){doc.addPage();startY=20;}
+      const urduMax=lh?agrMaxY:252;
+      if(startY+imgHmm>urduMax){doc.addPage();startY=agrNextY;}
       doc.addImage(imgData,'JPEG',14,startY,maxWmm,imgHmm);
       return startY+imgHmm+5;
     }else{
-      if(startY>252){doc.addPage();startY=20;}
       doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(30,30,30);
       const lines=doc.splitTextToSize(content,178);
-      doc.text(lines,14,startY);
-      return startY+lines.length*5.5+5;
+      const lineH=5.5;
+      if(!lh){
+        if(startY>252){doc.addPage();startY=20;}
+        doc.text(lines,14,startY);
+        return startY+lines.length*lineH+5;
+      }
+      // Letterhead: keep every line above the printed footer band.
+      let y0=startY,i=0;
+      while(i<lines.length){
+        if(y0+lineH>agrMaxY){doc.addPage();y0=agrNextY;}
+        const room=Math.max(1,Math.floor((agrMaxY-y0)/lineH));
+        const chunk=lines.slice(i,i+room);
+        doc.text(chunk,14,y0);
+        y0+=chunk.length*lineH;
+        i+=chunk.length;
+      }
+      return y0+5;
     }
   }
 
   const show=k=>agrPdfShow(r,k);
   const sec=(title,content)=>{
-    y=drawAgrPdfHead(doc,title,y);
+    y=drawAgrPdfHead(doc,title,y,agrHeadOpts);
     y=renderContent(content,y);
   };
 
@@ -8235,7 +8264,7 @@ async function pdfAgr(id){
   const cli=D.clients.find(x=>x.id===r.clientId);
   // Parties side-by-side
   if(show('parties')){
-    y=drawAgrPdfHead(doc,'PARTIES',y);
+    y=drawAgrPdfHead(doc,'PARTIES',y,agrHeadOpts);
     const leftX=14, rightX=110, colW=88;
     doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(110,105,98);
     doc.text('CONTRACTOR',leftX,y);doc.text('CLIENT / OWNER',rightX,y);y+=5;
@@ -8255,7 +8284,7 @@ async function pdfAgr(id){
   let projDetail=r.projectName||'';
   if(proj){if(proj.loc)projDetail+='\nLoc: '+proj.loc;if(proj.plot)projDetail+='\nPlot: '+proj.plot;}
   if(show('project')){
-    y=drawAgrPdfHead(doc,'PROJECT / PROPERTY',y);
+    y=drawAgrPdfHead(doc,'PROJECT / PROPERTY',y,agrHeadOpts);
     y+=pdfDrawCellAt(doc,projDetail,14,y,178,9)+2;
   }
 
@@ -8272,9 +8301,9 @@ async function pdfAgr(id){
   if(r.drawing)specPairs.push(['Drawing No.',r.drawing]);
   if(r.permit)specPairs.push(['Permit No.',r.permit]);
   if(show('specs')&&specPairs.length){
-    y=drawAgrPdfHead(doc,'HOUSE / STRUCTURE SPECIFICATIONS',y);
+    y=drawAgrPdfHead(doc,'HOUSE / STRUCTURE SPECIFICATIONS',y,agrHeadOpts);
     for(let i=0;i<specPairs.length;i+=2){
-      if(y>280){doc.addPage();y=20;}
+      if(lh)agrNeed(16);else if(y>280){doc.addPage();y=20;}
       let rowH=5;
       for(let c=0;c<2;c++){
         if(i+c>=specPairs.length)break;
@@ -8379,7 +8408,7 @@ async function pdfAgr(id){
         used.add(c.label.toLowerCase());
       }
     });
-    y=drawAgrPdfHead(doc,title,y);
+    y=drawAgrPdfHead(doc,title,y,agrHeadOpts);
     const cols=2;const colW=88;const xs=[14,14+94];
     let n=0;
     const titles={
@@ -8390,12 +8419,12 @@ async function pdfAgr(id){
     };
     ['brown','grey','finishing','other'].forEach(k=>{
       const items=by[k];if(!items.length)return;
-      if(y>270){doc.addPage();y=20;}
+      if(lh)agrNeed(12);else if(y>270){doc.addPage();y=20;}
       const gTitle=titles[k];
       if(hasUrdu(gTitle)){ y+=pdfDrawCellAt(doc,gTitle,14,y,178,9)+1; }
       else{ doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(30,30,30);doc.text(gTitle,14,y);y+=5.5; }
       for(let i=0;i<items.length;i+=cols){
-        if(y>280){doc.addPage();y=20;}
+        if(lh)agrNeed(16);else if(y>280){doc.addPage();y=20;}
         let rowH=4.8;
         for(let c=0;c<cols;c++){
           if(i+c>=items.length)break;
@@ -8416,10 +8445,10 @@ async function pdfAgr(id){
     ?r.notIncluded
     :(Array.isArray(r.exclusions)?r.exclusions.map(lab=>({label:lab,rate:''})):[]);
   if(show('notIncluded')&&niList.length){
-    y=drawAgrPdfHead(doc,'NOT INCLUDED (EXCLUSIONS)',y);
+    y=drawAgrPdfHead(doc,'NOT INCLUDED (EXCLUSIONS)',y,agrHeadOpts);
     const cols=2;const colW=88;const xs=[14,14+94];
     for(let i=0;i<niList.length;i+=cols){
-      if(y>280){doc.addPage();y=20;}
+      if(lh)agrNeed(16);else if(y>280){doc.addPage();y=20;}
       let rowH=4.8;
       for(let c=0;c<cols;c++){
         if(i+c>=niList.length)break;
@@ -8453,11 +8482,11 @@ async function pdfAgr(id){
   if(r.pay3)payRows.push('At Roof/Structure: '+r.pay3);
   if(r.pay4)payRows.push('Final on Completion: '+r.pay4);
   if(show('payment')&&(payRows.length||r.terms)){
-    y=drawAgrPdfHead(doc,'PAYMENT SCHEDULE',y);
+    y=drawAgrPdfHead(doc,'PAYMENT SCHEDULE',y,agrHeadOpts);
     if(payRows.length){
       const cols=2;const colW=88;const xs=[14,14+94];
       for(let i=0;i<payRows.length;i+=cols){
-        if(y>280){doc.addPage();y=20;}
+        if(lh)agrNeed(16);else if(y>280){doc.addPage();y=20;}
         let rowH=5;
         for(let c=0;c<cols;c++){
           if(i+c>=payRows.length)break;
@@ -8470,9 +8499,10 @@ async function pdfAgr(id){
       y+=2;
     }
     if(Array.isArray(r.paySchedule)&&r.paySchedule.length){
-      y=drawPdfGrandTotal(doc,y,'STAGES TOTAL','PKR '+fmt(paySum),{h:14,fontSize:11});
+      y=drawPdfGrandTotal(doc,y,'STAGES TOTAL','PKR '+fmt(paySum),lh?{h:14,fontSize:11,maxY:agrMaxY,nextY:agrNextY}:{h:14,fontSize:11});
     }
     if(r.terms){
+      if(lh)agrNeed(12);
       y+=pdfDrawCellAt(doc,String(r.terms).trim(),14,y,178,9)+3;
     }
   }
@@ -8504,7 +8534,7 @@ async function pdfAgr(id){
 
   // Signature block
   if(show('signatures')){
-    y+=8;if(y>238){doc.addPage();y=20;}
+    y+=8;if(lh){if(y+58>agrMaxY){doc.addPage();y=agrNextY;}}else if(y>238){doc.addPage();y=20;}
     doc.setFillColor(248,246,242);doc.rect(14,y-2,182,52,'F');
     doc.setDrawColor(180,175,165);
     doc.line(22,y+30,90,y+30);doc.line(118,y+30,186,y+30);
@@ -14534,7 +14564,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-23-v138';
+const APP_VERSION='2026-12-24-v139';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
