@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-24-v139">
+<meta name="app-version" content="2026-12-28-v140">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -7788,27 +7788,83 @@ function compressLogo(logoData,maxSizePx){
   return logoData;
 }
 
+/** Measure header columns so a long company name never runs into the title. */
+function pdfHeaderCols(doc,company,title,contentX,titleSize){
+  const pw=210,rightX=pw-14,gap=5,usable=rightX-contentX;
+  const titleStr=String(title||'');
+  let size=titleSize||15;
+  doc.setFont('helvetica','bold');
+  const titleMax=Math.min(84,usable*0.52);
+  doc.setFontSize(size);
+  let titleW=doc.getTextWidth(titleStr);
+  while(size>11&&titleW>titleMax){
+    size-=0.5;doc.setFontSize(size);titleW=doc.getTextWidth(titleStr);
+  }
+  let titleLines=[titleStr];
+  if(titleW>titleMax){
+    titleLines=doc.splitTextToSize(titleStr,titleMax);
+    titleW=0;
+    titleLines.forEach(ln=>{titleW=Math.max(titleW,doc.getTextWidth(ln));});
+  }
+  const rightMax=Math.min(usable-34,Math.max(titleW,46));
+  const leftMax=Math.max(34,usable-rightMax-gap-1);
+  doc.setFont('helvetica','bold');doc.setFontSize(11);
+  const nameLines=doc.splitTextToSize(String(company||'BuildPro'),leftMax);
+  return{rightX,gap,usable,titleSize:size,titleLines,titleW,rightMax,leftMax,nameLines};
+}
+
 function drawHeader(doc,title,ref,date,sub,subVal){
   const c=co();const pw=210;
   doc.setFillColor(232,184,75);doc.rect(0,0,pw,7,'F');
   let contentX=14;
-  if(addPdfLogo(doc,14,11,22,22))contentX=40;
-  // Company name — left side
+  const hasLogo=addPdfLogo(doc,14,11,22,22);
+  if(hasLogo)contentX=40;
+  const company=String(c.name||'BuildPro').trim()||'BuildPro';
+  const cols=pdfHeaderCols(doc,company,title,contentX,15);
+  const nameLineH=4.8;
+  const refStr='# '+String(ref==null?'':ref);
+  const dateStr='Date: '+String(date==null?'':date);
+  const subStr=(subVal!=null&&subVal!=='')?(String(sub||'')+': '+String(subVal)):'';
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+  const refLines=doc.splitTextToSize(refStr,cols.rightMax);
+  const compact=cols.nameLines.length===1&&cols.titleLines.length===1&&refLines.length===1;
+
   doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(30,30,30);
-  doc.text(c.name||'BuildPro',contentX,18);
-  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(140,135,125);
+  cols.nameLines.forEach((ln,i)=>doc.text(ln,contentX,18+i*nameLineH));
+  const nameLastY=18+(cols.nameLines.length-1)*nameLineH;
+
+  doc.setFont('helvetica','bold');doc.setFontSize(cols.titleSize);doc.setTextColor(30,30,30);
+  cols.titleLines.forEach((ln,i)=>doc.text(ln,cols.rightX,18+i*5.2,{align:'right'}));
+  let rightY=18+(cols.titleLines.length-1)*5.2;
+
   const info=[(c.addr||''),(c.city||'Islamabad')+', Pakistan',(c.phone||'')].filter(Boolean);
-  if(info.length)doc.text(info.join(' · '),contentX,24,{maxWidth:pw/2-4});
-  if(c.ntn)doc.text('NTN: '+c.ntn,contentX,30);
-  // Title — right side, smaller font to avoid overlap
-  doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(30,30,30);
-  doc.text(title,pw-14,18,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(140,135,125);
+  let leftY=compact?24:(nameLastY+6);
+  if(info.length){
+    const infoLines=doc.splitTextToSize(info.join(' · '),cols.leftMax);
+    doc.text(infoLines,contentX,leftY);
+    leftY+=(infoLines.length-1)*3.6;
+  }
+  if(c.ntn){
+    leftY=compact?30:(leftY+(info.length?5.5:0));
+    doc.text('NTN: '+c.ntn,contentX,leftY,{maxWidth:cols.leftMax});
+  }
+
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(120,120,120);
-  doc.text('# '+ref,pw-14,25,{align:'right'});
-  doc.text('Date: '+date,pw-14,31,{align:'right'});
-  if(subVal)doc.text(sub+': '+subVal,pw-14,37,{align:'right'});
-  doc.setDrawColor(200,195,188);doc.setLineWidth(.5);doc.line(14,40,pw-14,40);
-  return 46;
+  rightY=compact?25:(rightY+6.5);
+  refLines.slice(0,2).forEach((ln,i)=>doc.text(ln,cols.rightX,rightY+i*4.2,{align:'right'}));
+  rightY+=(Math.min(refLines.length,2)-1)*4.2;
+  rightY=compact?31:(rightY+5.2);
+  doc.text(dateStr,cols.rightX,rightY,{align:'right',maxWidth:cols.rightMax});
+  if(subStr){
+    rightY=compact?37:(rightY+5.2);
+    doc.text(subStr,cols.rightX,rightY,{align:'right',maxWidth:cols.rightMax});
+  }
+
+  const logoBottom=hasLogo?34:0;
+  const lineY=compact?40:Math.max(40,leftY+5,rightY+5,logoBottom);
+  doc.setDrawColor(200,195,188);doc.setLineWidth(.5);doc.line(14,lineY,pw-14,lineY);
+  return compact?46:(lineY+6);
 }
 
 /** Gold accent + crisp black footer text on white (text-on-yellow looks blurry on mobile PDF viewers). */
@@ -7839,14 +7895,23 @@ function drawBankFooter(doc){
     doc.setTextColor(30,30,30);
     doc.setFont('helvetica','bold');
     doc.setFontSize(9);
-    doc.text(company,14,bandY+5);
+    const pageLabel=p+' / '+pages;
+    const pageW=doc.getTextWidth(pageLabel);
+    const companyMax=Math.max(40,pw-14-14-pageW-8);
+    let companySize=9;
+    doc.setFontSize(companySize);
+    while(companySize>7&&doc.getTextWidth(company)>companyMax){
+      companySize-=0.5;doc.setFontSize(companySize);
+    }
+    const companyFit=doc.splitTextToSize(company,companyMax);
+    doc.text(companyFit[0]||'',14,bandY+5);
     doc.setFont('helvetica','normal');
     doc.setFontSize(8);
-    const clipped=doc.splitTextToSize(detail,pw-48);
+    const clipped=doc.splitTextToSize(detail,Math.max(40,pw-28-pageW-8));
     doc.text(clipped[0]||'',14,bandY+9);
     doc.setFont('helvetica','bold');
     doc.setFontSize(9);
-    doc.text(p+' / '+pages,pw-14,bandY+7,{align:'right'});
+    doc.text(pageLabel,pw-14,bandY+7,{align:'right'});
   }
   doc.setPage(pages);
 }
@@ -8152,25 +8217,34 @@ async function pdfAgr(id){
   let y=20;
 
   if(style==='digital'){
-    // Gold bar + logo + company name at top
+    // Gold bar + logo + company name at top — wrap name so it cannot run into the title
     doc.setFillColor(232,184,75);doc.rect(0,0,pw,7,'F');
     const hasLogo=addPdfLogo(doc,14,11,20,20);
-    doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
-    doc.text(co2.name||'BuildPro',hasLogo?40:14,18);
+    const contentX=hasLogo?40:14;
+    const company=String(co2.name||'BuildPro').trim()||'BuildPro';
+    const cols=pdfHeaderCols(doc,company,'CONSTRUCTION AGREEMENT',contentX,16);
+    const nameLineH=4.8;
+    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(30,30,30);
+    cols.nameLines.forEach((ln,i)=>doc.text(ln,contentX,18+i*nameLineH));
+    const nameLastY=18+(cols.nameLines.length-1)*nameLineH;
+    doc.setFont('helvetica','bold');doc.setFontSize(cols.titleSize);doc.setTextColor(30,30,30);
+    cols.titleLines.forEach((ln,i)=>doc.text(ln,pw-14,18+i*5.2,{align:'right'}));
+    const titleLastY=18+(cols.titleLines.length-1)*5.2;
     doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(140,135,125);
     const cInfo=[co2.phone,co2.city].filter(Boolean).join(' · ');
-    if(cInfo)doc.text(cInfo,hasLogo?40:14,24);
-    doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(30,30,30);
-    doc.text('CONSTRUCTION AGREEMENT',pw-14,18,{align:'right'});
+    const infoY=cols.nameLines.length===1?24:(nameLastY+6);
+    if(cInfo)doc.text(cInfo,contentX,infoY,{maxWidth:cols.leftMax});
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(140,135,125);
-    doc.text(r.num+' · Date: '+r.date,pw-14,25,{align:'right'});
-    doc.setDrawColor(200,195,188);doc.setLineWidth(.5);doc.line(14,33,pw-14,33);
-    y=40;
+    const metaY=cols.titleLines.length===1?25:(titleLastY+6);
+    doc.text(r.num+' · Date: '+r.date,pw-14,metaY,{align:'right',maxWidth:cols.rightMax});
+    const lineY=Math.max(33,infoY+5,metaY+5,hasLogo?32:0);
+    doc.setDrawColor(200,195,188);doc.setLineWidth(.5);doc.line(14,lineY,pw-14,lineY);
+    y=lineY+7;
   }else if(style==='letterhead'){
     // 2.5 inch (63mm) empty at top for letterhead, then title
     y=63;
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(140,135,125);
-    doc.text('Ref: '+r.num,14,y);doc.text('Date: '+r.date,pw-14,y,{align:'right'});
+    doc.text('Ref: '+r.num,14,y,{maxWidth:80});doc.text('Date: '+r.date,pw-14,y,{align:'right',maxWidth:70});
     y+=7;
     doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(30,30,30);
     doc.text('CONSTRUCTION AGREEMENT',pw/2,y,{align:'center'});
@@ -8181,8 +8255,9 @@ async function pdfAgr(id){
     y=135;
     if(addPdfLogo(doc,pw/2-12,y,24,24))y+=28;
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
-    doc.text(co2.name||'BuildPro',pw/2,y,{align:'center'});
-    y+=8;
+    const legalName=doc.splitTextToSize(String(co2.name||'BuildPro'),182);
+    doc.text(legalName,pw/2,y,{align:'center'});
+    y+=8+(legalName.length-1)*5;
     doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(30,30,30);
     doc.text('CONSTRUCTION AGREEMENT',pw/2,y,{align:'center'});
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(140,135,125);
@@ -8541,7 +8616,9 @@ async function pdfAgr(id){
     doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(40,40,40);
     doc.text('Contractor / Service Provider',22,y+36);doc.text('Client / Owner',118,y+36);
     doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(120,115,108);
-    doc.text(co2.name||'Company',22,y+42);doc.text(r.clientName,118,y+42);
+    const sigCo=doc.splitTextToSize(String(co2.name||'Company'),64);
+    const sigCli=doc.splitTextToSize(String(r.clientName||''),64);
+    doc.text(sigCo[0]||'Company',22,y+42);doc.text(sigCli[0]||'',118,y+42);
     doc.text('Date: _______________',22,y+48);doc.text('Date: _______________',118,y+48);
     doc.setFontSize(8);doc.setTextColor(150,145,138);
     doc.text('Thumb Impression / Signature',22,y+53);doc.text('Thumb Impression / Signature',118,y+53);
@@ -10973,12 +11050,17 @@ async function pdfCpayConfirm(id){
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
   doc.text('RECEIVED FROM',14,y);doc.text('RECEIVED BY',pw/2+4,y);
   doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
-  doc.text(got.clientName||'—',14,y+7);doc.text(c.name||'BuildPro',pw/2+4,y+7);
+  const recFrom=doc.splitTextToSize(String(got.clientName||'—'),88);
+  const recBy=doc.splitTextToSize(String(c.name||'BuildPro'),88);
+  doc.text(recFrom,14,y+7);
+  doc.text(recBy,pw/2+4,y+7);
+  const recLines=Math.max(recFrom.length,recBy.length,1);
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,100,100);
   const cli=got.cli;
-  if(cli?.phone)doc.text(cli.phone,14,y+13);
-  if(c.phone)doc.text(c.phone,pw/2+4,y+13);
-  y+=22;
+  const recPhoneY=y+7+recLines*5.2;
+  if(cli?.phone)doc.text(cli.phone,14,recPhoneY);
+  if(c.phone)doc.text(c.phone,pw/2+4,recPhoneY);
+  y+=16+recLines*5.2;
   // Payment details box
   doc.setFillColor(248,246,242);doc.rect(14,y,182,44,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(100,100,100);
@@ -11035,12 +11117,17 @@ async function pdfSpayConfirm(id){
   doc.text('PAID TO',14,y);doc.text('PAID BY',pw/2+4,y);
   doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
   const sc=D.subcons.find(x=>x.id===r.subconId);
-  doc.text(r.subconName||'—',14,y+7);doc.text(c.name||'BuildPro',pw/2+4,y+7);
+  const paidTo=doc.splitTextToSize(String(r.subconName||'—'),88);
+  const paidBy=doc.splitTextToSize(String(c.name||'BuildPro'),88);
+  doc.text(paidTo,14,y+7);
+  doc.text(paidBy,pw/2+4,y+7);
+  const paidLines=Math.max(paidTo.length,paidBy.length,1);
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,100,100);
-  if(sc?.phone)doc.text(sc.phone,14,y+13);
-  if(sc?.trade)doc.text(sc.trade,14,y+19);
-  if(c.phone)doc.text(c.phone,pw/2+4,y+13);
-  y+=26;
+  const paidMetaY=y+7+paidLines*5.2;
+  if(sc?.phone)doc.text(sc.phone,14,paidMetaY);
+  if(sc?.trade)doc.text(sc.trade,14,paidMetaY+6);
+  if(c.phone)doc.text(c.phone,pw/2+4,paidMetaY);
+  y+=20+paidLines*5.2+(sc?.trade?6:0);
   // Payment details
   doc.setFillColor(248,246,242);doc.rect(14,y,182,44,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(100,100,100);
@@ -13646,13 +13733,18 @@ async function pdfPartnerSummary(pid){
   let y=drawHeader(doc,'PARTNERSHIP SUMMARY',p.name,today(),'','');
 
   // Partners info box
-  doc.setFillColor(248,246,242);doc.rect(14,y,182,22,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(12);
+  const p1Lines=doc.splitTextToSize((c.name||'You')+' — '+(p.myShare||100)+'%',88);
+  const p2Lines=doc.splitTextToSize((p.partnerName||'Partner')+' — '+(p.partnerShare||0)+'%',88);
+  const pLines=Math.max(p1Lines.length,p2Lines.length,1);
+  const pBoxH=16+pLines*6;
+  doc.setFillColor(248,246,242);doc.rect(14,y,182,pBoxH,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
   doc.text('PARTNER 1 (YOU)',16,y+6);doc.text('PARTNER 2',pw/2+4,y+6);
   doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
-  doc.text((c.name||'You')+' — '+( p.myShare||100)+'%',16,y+14);
-  doc.text((p.partnerName||'Partner')+' — '+(p.partnerShare||0)+'%',pw/2+4,y+14);
-  y+=28;
+  doc.text(p1Lines,16,y+14);
+  doc.text(p2Lines,pw/2+4,y+14);
+  y+=pBoxH+6;
 
   // Project summary
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
@@ -13691,8 +13783,8 @@ async function pdfPartnerSummary(pid){
   doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(30,30,30);
   doc.text('PROFIT SPLIT',20,y+8);
   doc.setFontSize(9);doc.setTextColor(130,125,118);
-  doc.text(p.myShare+'% — '+(c.name||'You'),20,y+16);
-  doc.text((p.partnerShare||0)+'% — '+(p.partnerName||'Partner'),pw/2+4,y+16);
+  doc.text(doc.splitTextToSize(p.myShare+'% — '+(c.name||'You'),84)[0],20,y+16);
+  doc.text(doc.splitTextToSize((p.partnerShare||0)+'% — '+(p.partnerName||'Partner'),84)[0],pw/2+4,y+16);
   doc.setFont('helvetica','bold');doc.setFontSize(13);
   doc.setTextColor(50,150,50);doc.text('PKR '+fmt(myAmt),20,y+25);
   doc.setTextColor(100,100,100);doc.text('PKR '+fmt(partnerAmt),pw/2+4,y+25);
@@ -14014,15 +14106,22 @@ async function pdfReimbursement(pid,projName){
   const fundLabel=r=>r.fundedBy==='onbehalf'?'On Behalf':'General Expenses';
   let y=drawHeader(doc,'EXPENSE REIMBURSEMENT REQUEST',p.name,today(),'','');
 
-  doc.setFillColor(248,246,242);doc.rect(14,y,182,20,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(12);
+  const reimbOwner=doc.splitTextToSize(String(cli?cli.name:'Owner'),88);
+  const reimbCo=doc.splitTextToSize(String(c.name||'Contractor'),88);
+  const reimbLines=Math.max(reimbOwner.length,reimbCo.length,1);
+  const reimbBoxH=16+reimbLines*5+((cli&&cli.phone)||c.phone?6:0);
+  doc.setFillColor(248,246,242);doc.rect(14,y,182,reimbBoxH,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
   doc.text('TO (OWNER / CLIENT)',16,y+6);doc.text('FROM (CONTRACTOR)',pw/2+4,y+6);
   doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,30,30);
-  doc.text(cli?cli.name:'Owner',16,y+14);doc.text(c.name||'Contractor',pw/2+4,y+14);
+  doc.text(reimbOwner,16,y+14);
+  doc.text(reimbCo,pw/2+4,y+14);
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(100,100,100);
-  if(cli?.phone)doc.text(cli.phone,16,y+20);
-  if(c.phone)doc.text(c.phone,pw/2+4,y+20);
-  y+=28;
+  const reimbPhoneY=y+14+reimbLines*5;
+  if(cli?.phone)doc.text(cli.phone,16,reimbPhoneY);
+  if(c.phone)doc.text(c.phone,pw/2+4,reimbPhoneY);
+  y+=reimbBoxH+8;
   doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(110,105,98);
   const note=doc.splitTextToSize('Reimbursement due = shortfall (general expenses paid minus owner cash) + on-behalf money already paid out. Supplier bills you have not paid are excluded. This does not change contract receipts or owner cash.',182);
   doc.text(note,14,y);
@@ -14564,7 +14663,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-24-v139';
+const APP_VERSION='2026-12-28-v140';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
