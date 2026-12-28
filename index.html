@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-28-v140">
+<meta name="app-version" content="2026-12-28-v141">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -7059,7 +7059,7 @@ function fSubView(mode,el){
   const hint=e$('sub-filter-hint');
   if(hint){
     hint.textContent=subView==='work'
-      ?'Kept by Sub-Contractor is its own paid total at the top. Other sums stay under each project — tap one to see the lines. Payments stay on Payments.'
+      ?'Kept by Sub-Contractor is a paid total for each project at the top. Other sums stay under each project — tap one to see the lines. Payments stay on Payments.'
       :(subFilter==='paid'?'Only fully paid payment lines':subFilter==='unpaid'?'Unpaid + partial — still due':'All payment lines — paid and still due');
   }
   renderSub();
@@ -7168,9 +7168,10 @@ function spayRowHtml(p){
 // Material Lifting is its own sum. Rental spellings share a sum (phatty/phatti, ghori/ghodi,
 // rehri/rehrian, mixture machine/mixer). Tap a sum to list the lines. A slice is counted once.
 // Kept by Sub-Contractor is paid cash the sub-contractor retained. On the main
-// Work spend view it is one section above the projects (one combined total),
-// shown even when the total is still 0. It is not repeated inside each
-// project's labour/rental list. Two kinds of cash land here, and they do not
+// Work spend view it is one section above the projects, with a separate sum
+// for each project. Lines for the same project sit under that project's sum.
+// The section is shown even when every total is still 0. It is not repeated
+// inside each project's labour/rental list. Two kinds of cash land here, and they do not
 // overlap: a breakdown line whose labour type is Kept by Sub-Contractor, and
 // any paid leftover that was never assigned to a breakdown line (the payment
 // form's "Unallocated / kept by main sub-con"). The leftover is only cash paid
@@ -7440,21 +7441,28 @@ function workSpendKeptAndLabour(pays){
   const rows=workSpendMap(pays);
   return {kept:rows.find(workSpendIsKept)||null,labour:rows.filter(r=>!workSpendIsKept(r))};
 }
-// Main Work spend block: combined kept-by cash, not inside a project.
-// Always rendered on the main Work spend view, including a zero total, so the
-// section is visible before any kept line exists. Lines name the project.
-// An unallocated remainder names the sub-contractor and is labeled as that leftover.
-// Starts collapsed; tap opens the same line detail.
-function workSpendKeptSectionHtml(row){
+function workSpendKeptLineHit(q,sl){
+  return listHit(q,[sl.person,sl.raw,sl.date,sl.phase,sl.desc,sl.contractor,sl.project,fmt(sl.amount),sl.amount]);
+}
+// One kept-by row per project, in the same project order as the list below.
+function workSpendKeptByProject(pays){
+  return workSpendProjects(pays).map(pg=>{
+    const kept=workSpendKeptAndLabour(pg.pays).kept;
+    if(!kept||!(kept.amount>0.005))return null;
+    return {pid:pg.pid,projName:pg.projName,row:kept};
+  }).filter(Boolean);
+}
+function workSpendKeptGroupHtml(group){
+  const row=group.row;
   const lines=(row&&row.lines)||[];
   const amount=(row&&row.amount)||0;
   const n=lines.length;
-  const rowId=workSpendRowDomId('subw-kept-main',(row&&row.key)||WORK_SPEND_KEPT_KEY);
+  const rowId=workSpendRowDomId('subw-kept-'+group.pid,(row&&row.key)||WORK_SPEND_KEPT_KEY);
   const open=collapsedGroups[safeGroupId(rowId)]===false;
   const sub=n?`Paid cash · ${n} line${n===1?'':'s'}`:'No lines yet';
   const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
       <div style="min-width:0">
-        <div style="font-size:var(--fs-sm);font-weight:700">Kept by Sub-Contractor</div>
+        <div style="font-size:var(--fs-sm);font-weight:700">${agrEsc(group.projName)}</div>
         <div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px">${htmlEsc(sub)}</div>
       </div>
       <div style="font-family:'JetBrains Mono',monospace;color:var(--red);font-weight:700;flex-shrink:0">${fmt(amount)}</div>
@@ -7462,16 +7470,42 @@ function workSpendKeptSectionHtml(row){
   const body=n
     ?`<div style="background:var(--bg);border:1px solid var(--bor);border-radius:8px;overflow:hidden">${lines.map(sl=>workSpendLineHtml(sl,true)).join('')}</div>`
     :`<div style="padding:12px 13px;font-size:var(--fs-xs);color:var(--mut)">No lines yet</div>`;
-  return `<div style="font-size:var(--fs-xs);color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:0 0 6px">Kept by Sub-Contractor</div>`
-    +collapsibleSection(rowId,header,body,open);
+  return collapsibleSection(rowId,header,body,open);
+}
+// Main Work spend block: kept-by cash split by project, not one combined total.
+// Always rendered on the main Work spend view, including a zero total, so the
+// section is visible before any kept line exists. Lines name the project.
+// An unallocated remainder names the sub-contractor and is labeled as that leftover.
+// Starts collapsed; tap opens the same line detail.
+function workSpendKeptSectionHtml(pays,q){
+  const groups=workSpendKeptByProject(pays).filter(g=>{
+    if(!q)return true;
+    if(listHit(q,[g.projName,fmt(g.row.amount),g.row.amount,'Kept by Sub-Contractor']))return true;
+    return (g.row.lines||[]).some(sl=>workSpendKeptLineHit(q,sl));
+  });
+  const head=`<div style="font-size:var(--fs-xs);color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:0 0 6px">Kept by Sub-Contractor</div>`;
+  if(!groups.length){
+    if(q)return '';
+    const rowId=workSpendRowDomId('subw-kept-main',WORK_SPEND_KEPT_KEY);
+    const open=collapsedGroups[safeGroupId(rowId)]===false;
+    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div style="min-width:0">
+        <div style="font-size:var(--fs-sm);font-weight:700">Kept by Sub-Contractor</div>
+        <div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px">No lines yet</div>
+      </div>
+      <div style="font-family:'JetBrains Mono',monospace;color:var(--red);font-weight:700;flex-shrink:0">${fmt(0)}</div>
+    </div>`;
+    return head+collapsibleSection(rowId,header,`<div style="padding:12px 13px;font-size:var(--fs-xs);color:var(--mut)">No lines yet</div>`,open);
+  }
+  return head+groups.map(workSpendKeptGroupHtml).join('');
 }
 function renderSubWork(){
   const el=e$('list-sub');
   const ordered=orderedSubcons();
   const allPays=liveSubpays();
-  const keptHtml=workSpendKeptSectionHtml(workSpendKeptAndLabour(allPays).kept);
-  if(!ordered.length&&!allPays.length){el.innerHTML=keptHtml+'<div class="empty"><div class="empty-i">👷</div><div class="empty-t">No sub-contractors yet</div></div>';updateListSelBar();return;}
   const qSub=listQ('q-sub');
+  const keptHtml=workSpendKeptSectionHtml(allPays,qSub);
+  if(!ordered.length&&!allPays.length){el.innerHTML=keptHtml+'<div class="empty"><div class="empty-i">👷</div><div class="empty-t">No sub-contractors yet</div></div>';updateListSelBar();return;}
   const projects=workSpendProjects(allPays);
   const projectHtml=projects.map(pg=>{
     const paid=pg.pays.reduce((sum,p)=>sum+spayPaidAmt(p),0);
@@ -7536,7 +7570,7 @@ function renderSubWork(){
   }).join('');
   const projHead=projectHtml?'<div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:0 0 6px">By project · tap a labour or rental sum for the lines</div>':'';
   const subHead=subHtml?'<div style="font-size:var(--fs-xs);color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:4px 0 6px">Contractors · remaining</div>':'';
-  if(qSub&&!projectHtml&&!subHtml){el.innerHTML=listNone();updateListSelBar();return;}
+  if(qSub&&!keptHtml&&!projectHtml&&!subHtml){el.innerHTML=listNone();updateListSelBar();return;}
   el.innerHTML=(keptHtml+projHead+projectHtml+subHead+subHtml)||'<div class="empty"><div class="empty-i">🔎</div><div class="empty-t">No sub-contractors yet</div></div>';
   updateListSelBar();
 }
@@ -14663,7 +14697,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-28-v140';
+const APP_VERSION='2026-12-28-v141';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
