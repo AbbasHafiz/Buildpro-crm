@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-28-v141">
+<meta name="app-version" content="2026-12-29-v142">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -667,7 +667,9 @@ html.bp-light .um-sw::after{left:18px;background:#1a1916;}
         <div class="ftab" onclick="fPay('out',this)">💸 Paid Out</div>
       </div>
       <div class="stats2">
-        <div class="stat"><div class="stat-lbl">Total In</div><div class="stat-val" id="pay-in">0</div><div class="stat-unit">PKR received</div></div>
+        <div class="stat"><div class="stat-lbl">Contract In</div><div class="stat-val" id="pay-in-contract">0</div><div class="stat-unit">PKR contract received</div></div>
+        <div class="stat"><div class="stat-lbl">Material In</div><div class="stat-val" id="pay-in-material">0</div><div class="stat-unit">PKR material purchase</div></div>
+        <div class="stat"><div class="stat-lbl">Other In</div><div class="stat-val" id="pay-in-other">0</div><div class="stat-unit">PKR other owner cash</div></div>
         <div class="stat"><div class="stat-lbl">Total Out</div><div class="stat-val" id="pay-out">0</div><div class="stat-unit">PKR paid</div></div>
       </div>
       <input id="q-pay" class="list-q" type="search" placeholder="Search name, project, amount" oninput="renderPay()" autocomplete="off" enterkeyhint="search">
@@ -3744,6 +3746,28 @@ function cpayTypeLabel(pay){
   if(t==='contract')return 'Contract';
   return 'Owner cash';
 }
+function cpayKind(pay){
+  if(cpayIsContract(pay))return 'contract';
+  if((pay&&pay.payType)==='material')return 'material';
+  return 'misc';
+}
+function cpayIsMaterial(pay){
+  return (pay&&pay.payType)==='material';
+}
+function cpayClientGroup(pay){
+  const got=cpayResolved(pay);
+  if(got.ok)return{id:got.clientId||'__none__',name:got.clientName||'No Client'};
+  return{id:'__mismatch__',name:'Project and client do not match'};
+}
+function cpaysForClientGroup(clientId, kind){
+  return liveCpays().filter(p=>{
+    if(cpayClientGroup(p).id!==clientId)return false;
+    if(kind==='contract')return cpayIsContract(p);
+    if(kind==='material')return cpayIsMaterial(p);
+    if(kind==='misc')return cpayKind(p)==='misc';
+    return true;
+  });
+}
 function adjustOwnerCash(projectId, delta, date, time){
   const proj=projectById(projectId);
   if(!proj||!delta)return;
@@ -6742,9 +6766,14 @@ function collapsibleSection(id,headerHTML,bodyHTML,open){
 }
 
 function renderPay(){
-  const tin=liveCpays().reduce((s,p)=>s+p.amount,0);
+  const tinContract=liveCpays().filter(cpayIsContract).reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const tinMaterial=liveCpays().filter(cpayIsMaterial).reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const tinOther=liveCpays().filter(p=>cpayKind(p)==='misc').reduce((s,p)=>s+(Number(p.amount)||0),0);
   const tout=liveSubpays().reduce((s,p)=>s+spayPaidAmt(p),0);
-  e$('pay-in').textContent=fmt(tin);e$('pay-out').textContent=fmt(tout);
+  e$('pay-in-contract').textContent=fmt(tinContract);
+  e$('pay-in-material').textContent=fmt(tinMaterial);
+  e$('pay-in-other').textContent=fmt(tinOther);
+  e$('pay-out').textContent=fmt(tout);
 
   // Per-project payment summary
   const pps=e$('pay-proj-summary');
@@ -6799,7 +6828,7 @@ function renderPay(){
     const got=isIn?cpayResolved(p):null;
     const name=isIn?(got&&got.ok?got.clientName:(p.clientName||'')):(p.subconName||'');
     const proj=isIn?(got&&got.projectName)||projectDisplayName(p.projectId,p.projectName):projectDisplayName(p.projectId,p.projectName);
-    return listHit(qPay,[name,proj,p.milestone,p.phase,p.method,p.invoiceRef,fmt(p.amount),p.amount,isIn?'Received':'Paid']);
+    return listHit(qPay,[name,proj,p.milestone,p.phase,p.method,p.invoiceRef,fmt(p.amount),p.amount,isIn?'Received':'Paid',isIn?cpayTypeLabel(p):'']);
   });
   if(!rows.length){
     el.innerHTML=(qPay&&!paySummaryHit)?listNone():(!qPay&&!payBase?'<div class="empty"><div class="empty-i">💳</div><div class="empty-t">No payments yet</div></div>':'');
@@ -6808,11 +6837,7 @@ function renderPay(){
   // Received payments use the project's client. A client that disagrees with the project
   // stays in its own group and is not counted under either party.
   const clientOf=p=>{
-    if(p.dir==='in'){
-      const got=cpayResolved(p);
-      if(got.ok)return{id:got.clientId||'__none__',name:got.clientName||'No Client'};
-      return{id:'__mismatch__',name:'Project and client do not match'};
-    }
+    if(p.dir==='in')return cpayClientGroup(p);
     const proj=projectById(p.projectId);
     const cli=proj?clientById(proj.clientId):null;
     return{id:cli?cli.id:((proj&&proj.clientId)||'__none__'),name:cli?cli.name:'No Client'};
@@ -6863,11 +6888,29 @@ function renderPay(){
     const g=groups[cid];
     const gid='pay-grp-'+cid;
     const open=!collapsedGroups[gid];
-    const cin=g.rows.filter(r=>r.dir==='in').reduce((s,r)=>s+r.amount,0);
-    const cout=g.rows.filter(r=>r.dir==='out').reduce((s,r)=>s+r.amount,0);
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${htmlEsc(g.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(g.rows.length)}</span></div>
-        <div style="font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace;flex-shrink:0">${cin?`<span style="color:var(--grn)">+${fmt(cin)}</span>`:''}${cin&&cout?' <span style="color:var(--mut)">|</span> ':''}${cout?`<span style="color:var(--red)">-${fmt(cout)}</span>`:''}</div>
+    const inRows=g.rows.filter(r=>r.dir==='in');
+    const cinContract=inRows.filter(cpayIsContract).reduce((s,r)=>s+(Number(r.amount)||0),0);
+    const cinMaterial=inRows.filter(cpayIsMaterial).reduce((s,r)=>s+(Number(r.amount)||0),0);
+    const cinOther=inRows.filter(r=>cpayKind(r)==='misc').reduce((s,r)=>s+(Number(r.amount)||0),0);
+    const cout=g.rows.filter(r=>r.dir==='out').reduce((s,r)=>s+(Number(r.amount)||0),0);
+    const hasContract=inRows.some(cpayIsContract);
+    const hasMaterial=inRows.some(cpayIsMaterial);
+    const sumLines=[];
+    if(inRows.length){
+      sumLines.push(`<div><span style="color:var(--mut)">Contract</span> <span style="color:var(--grn)">+${fmt(cinContract)}</span></div>`);
+      sumLines.push(`<div><span style="color:var(--mut)">Material</span> <span style="color:var(--grn)">+${fmt(cinMaterial)}</span></div>`);
+      if(cinOther)sumLines.push(`<div><span style="color:var(--mut)">Other</span> <span style="color:var(--grn)">+${fmt(cinOther)}</span></div>`);
+    }
+    if(cout)sumLines.push(`<div style="color:var(--red)">-${fmt(cout)}</div>`);
+    const pdfBtns=[];
+    if(hasContract)pdfBtns.push(`<button class="ca gold" style="padding:4px 8px;font-size:10px;flex:none" onclick="event.stopPropagation();pdfClientReceived('${jsq(cid)}','contract')">⬇ Contract</button>`);
+    if(hasMaterial)pdfBtns.push(`<button class="ca gold" style="padding:4px 8px;font-size:10px;flex:none" onclick="event.stopPropagation();pdfClientReceived('${jsq(cid)}','material')">⬇ Material</button>`);
+    const header=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div style="min-width:0">
+          <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${htmlEsc(g.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(g.rows.length)}</span></div>
+          ${pdfBtns.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${pdfBtns.join('')}</div>`:''}
+        </div>
+        <div style="font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace;flex-shrink:0;text-align:right;line-height:1.45">${sumLines.join('')}</div>
       </div>`;
     return collapsibleSection(gid,header,g.rows.map(renderPayCard).join(''),open);
   }).join('');
@@ -11068,17 +11111,85 @@ function pdfExpProject(pid,projName){
 
 
 // ════ PAYMENT CONFIRMATION PDFs ════
+async function pdfClientReceived(clientId, kind){
+  await prepareCompanyLogo();
+  const want=kind==='material'?'material':'contract';
+  const pays=cpaysForClientGroup(clientId, want).slice().sort((a,b)=>((a.date||'')+' '+(a.time||'')).localeCompare((b.date||'')+' '+(b.time||'')));
+  if(!pays.length){
+    toast(want==='material'?'No material purchase payments for this client':'No contract payments for this client','info');
+    return;
+  }
+  const group=cpayClientGroup(pays[0]);
+  const cli=clientById(clientId);
+  const clientName=(cli&&cli.name)||group.name||'Client';
+  const title=want==='material'?'MATERIAL PURCHASE RECEIVED':'CONTRACT PAYMENTS RECEIVED';
+  const total=pays.reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const doc=bPDF();
+  let y=drawHeader(doc,title,clientName,today(),'','');
+  doc.setFillColor(want==='material'?201:82,want==='material'?123:181,want==='material'?58:106);
+  doc.rect(14,y,182,12,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(255,255,255);
+  doc.text(want==='material'?'MATERIAL PURCHASE RECEIPTS ONLY':'CONTRACT PAYMENT RECEIPTS ONLY',105,y+8,{align:'center'});
+  y+=18;
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
+  doc.text('RECEIVED FROM',14,y);
+  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(30,30,30);
+  doc.text(String(clientName),14,y+7);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,100,100);
+  if(cli&&cli.phone)doc.text(cli.phone,14,y+13);
+  y+=cli&&cli.phone?20:16;
+  doc.setFillColor(248,246,242);doc.rect(14,y,182,18,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(130,125,118);
+  doc.text(want==='material'?'MATERIAL PURCHASE TOTAL':'CONTRACT RECEIVED TOTAL',16,y+7);
+  doc.setFontSize(12);doc.setTextColor(50,150,50);
+  doc.text('PKR '+fmt(total),16,y+14);
+  y+=24;
+  let running=0;
+  doc.autoTable({
+    startY:y,
+    head:[['#','Date / Time','Project','Milestone / Note','Method','Amount (PKR)','Cumulative']],
+    body:pays.map((p,i)=>{
+      running+=Number(p.amount)||0;
+      const got=cpayResolved(p);
+      return[i+1,fmtDT(p.date,p.time?fmtTime12(p.time):'')||'—',got.projectName||p.projectName||'—',p.milestone||p.note||p.invoiceRef||'—',p.method||'Cash',fmt(p.amount),fmt(running)];
+    }),
+    foot:[['','','','',want==='material'?'Total Material Purchase':'Total Contract Received','PKR '+fmt(total),'']],
+    styles:{fontSize:8,cellPadding:2.4,textColor:[30,30,30]},
+    headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:7.5},
+    footStyles:pdfFootStyles('green'),
+    columnStyles:{0:{cellWidth:8},5:{halign:'right'},6:{halign:'right',textColor:[82,181,106]}},
+    rowPageBreak:'avoid',showFoot:'lastPage',
+    margin:{left:14,right:14,bottom:18}
+  });
+  y=doc.lastAutoTable.finalY+8;
+  doc.setFont('helvetica','italic');doc.setFontSize(7.5);doc.setTextColor(130,125,118);
+  if(y>270){doc.addPage();y=20;}
+  doc.text(want==='material'
+    ?'This PDF lists only material-purchase receipts. Contract payments are on the contract PDF.'
+    :'This PDF lists only contract payments. Material-purchase receipts are on the material PDF.',14,y);
+  drawBankFooter(doc);
+  const safeName=String(clientName).replace(/\s+/g,'-');
+  savePdf(doc,(want==='material'?'MaterialPurchase-':'ContractPayments-')+safeName+'-'+today()+'.pdf');
+  toast(want==='material'?'Material purchase PDF ✓':'Contract payments PDF ✓');
+}
+
 async function pdfCpayConfirm(id){
   await prepareCompanyLogo();
   const r=D.cpays.find(x=>x.id===id);if(!r)return;
   const got=cpayResolved(r);
   if(!got.ok){toast('This payment is not tied to its project client. Edit it before printing.','err');return;}
+  const kind=cpayKind(r);
   const c=co();const doc=bPDF();const pw=210;
-  let y=drawHeader(doc,'PAYMENT RECEIPT',r.invoiceRef||r.id,r.date,'','');
-  // Green confirmation band
-  doc.setFillColor(82,181,106);doc.rect(14,y,182,12,'F');
-  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(255,255,255);
-  doc.text('✓  PAYMENT RECEIVED CONFIRMATION',pw/2,y+8,{align:'center'});
+  const receiptTitle=kind==='material'?'MATERIAL PURCHASE RECEIPT':(kind==='misc'?'OWNER CASH RECEIPT':'PAYMENT RECEIPT');
+  let y=drawHeader(doc,receiptTitle,r.invoiceRef||r.id,r.date,'','');
+  // Confirmation band — colour follows the receipt kind so contract and material stay distinct.
+  if(kind==='material')doc.setFillColor(201,123,58);
+  else if(kind==='misc')doc.setFillColor(77,148,212);
+  else doc.setFillColor(82,181,106);
+  doc.rect(14,y,182,12,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(255,255,255);
+  const band=kind==='material'?'✓  MATERIAL PURCHASE RECEIVED':(kind==='misc'?'✓  OWNER CASH RECEIVED':'✓  PAYMENT RECEIVED CONFIRMATION');
+  doc.text(band,pw/2,y+8,{align:'center'});
   y+=18;
   // Parties
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
@@ -11096,32 +11207,32 @@ async function pdfCpayConfirm(id){
   if(c.phone)doc.text(c.phone,pw/2+4,recPhoneY);
   y+=16+recLines*5.2;
   // Payment details box
-  doc.setFillColor(248,246,242);doc.rect(14,y,182,44,'F');
+  doc.setFillColor(248,246,242);doc.rect(14,y,182,52,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(100,100,100);
   doc.text('Project:',16,y+9);doc.text('Invoice Ref:',16,y+17);
-  doc.text('Payment Method:',16,y+25);doc.text('Milestone:',16,y+33);doc.text('Received:',16,y+41);
+  doc.text('Payment Type:',16,y+25);doc.text('Payment Method:',16,y+33);doc.text('Milestone:',16,y+41);doc.text('Received:',16,y+49);
   doc.setFont('helvetica','bold');doc.setTextColor(30,30,30);
   doc.text(got.projectName||'—',70,y+9);doc.text(r.invoiceRef||'—',70,y+17);
-  doc.text(r.method||'Cash',70,y+25);doc.text(r.milestone||'—',70,y+33);doc.text(fmtDT(r.date,r.time?fmtTime12(r.time):'')||'—',70,y+41);
+  doc.text(cpayTypeLabel(r),70,y+25);doc.text(r.method||'Cash',70,y+33);doc.text(r.milestone||'—',70,y+41);doc.text(fmtDT(r.date,r.time?fmtTime12(r.time):'')||'—',70,y+49);
   // Big amount
-  doc.setFillColor(232,184,75);doc.rect(pw-80,y,66,44,'F');
+  doc.setFillColor(232,184,75);doc.rect(pw-80,y,66,52,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(30,30,30);
-  doc.text('AMOUNT',pw-47,y+10,{align:'center'});
-  doc.setFontSize(18);doc.text('PKR',pw-47,y+22,{align:'center'});
-  doc.setFontSize(14);doc.text(fmt(r.amount),pw-47,y+33,{align:'center'});
-  y+=52;
+  doc.text('AMOUNT',pw-47,y+12,{align:'center'});
+  doc.setFontSize(18);doc.text('PKR',pw-47,y+26,{align:'center'});
+  doc.setFontSize(14);doc.text(fmt(r.amount),pw-47,y+38,{align:'center'});
+  y+=60;
   if(r.note){doc.setFont('helvetica','italic');doc.setFontSize(9);doc.setTextColor(120,120,120);doc.text('Note: '+r.note,14,y);y+=10;}
-  // Payment history for this project
-  const history=cpaysForProject(r.projectId,cpayIsContract(r)?'contract':'ownercash').sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  // Payment history for this project — same kind only, so a contract receipt never lists material purchases.
+  const history=cpaysForProject(r.projectId,kind).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   if(history.length>1){
     y+=4;
     const totalPaid=history.reduce((s,x)=>s+x.amount,0);
-    const proj=D.projects.find(x=>x.id===r.projectId);
+    const histTotal=kind==='material'?'Total Material Purchase':(kind==='misc'?'Total Other Received':'Total Contract Received');
     doc.autoTable({
       startY:y,
       head:[['Date / Time','Milestone','Method','Amount (PKR)']],
       body:history.map(p=>[fmtDT(p.date,p.time?fmtTime12(p.time):'')||'—',p.milestone||'—',p.method||'Cash',fmt(p.amount)]),
-      foot:[['','',cpayIsContract(r)?'Total Contract Received':'Total Owner Cash',fmt(totalPaid)]],
+      foot:[['','',histTotal,fmt(totalPaid)]],
       styles:{fontSize:9,cellPadding:3,textColor:[30,30,30]},
       headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:8},
       footStyles:pdfFootStyles('green'),
@@ -11132,8 +11243,9 @@ async function pdfCpayConfirm(id){
     y=doc.lastAutoTable.finalY+8;
   }
   drawBankFooter(doc);
-  savePdf(doc,'PaymentReceipt-'+(got.clientName||'client')+'-'+r.date+'.pdf');
-  toast('Payment receipt PDF ✓');
+  const receiptFile=kind==='material'?'MaterialPurchaseReceipt-':(kind==='misc'?'OwnerCashReceipt-':'PaymentReceipt-');
+  savePdf(doc,receiptFile+(got.clientName||'client')+'-'+r.date+'.pdf');
+  toast(kind==='material'?'Material purchase receipt PDF ✓':'Payment receipt PDF ✓');
 }
 
 async function pdfSpayConfirm(id){
@@ -14697,7 +14809,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-28-v141';
+const APP_VERSION='2026-12-29-v142';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
