@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-29-v142">
+<meta name="app-version" content="2026-12-31-v143">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -1434,7 +1434,7 @@ html.bp-light .um-sw::after{left:18px;background:#1a1916;}
       <div style="font-size:var(--fs-sm);font-weight:700;color:var(--txt);margin-bottom:4px">💳 Payment status</div>
       <div style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:10px">Agreed amount can be higher than cash given — e.g. milestone 100,000, paid 40,000 now (60,000 still due).</div>
       <div class="f2" style="margin-bottom:8px">
-        <div class="fg" style="margin:0"><label>Paid So Far (PKR)</label><input type="number" id="sp-paid-amt" placeholder="e.g. 40000" oninput="syncSpayPayHint()"></div>
+        <div class="fg" style="margin:0"><label>Paid So Far (PKR)</label><input type="number" id="sp-paid-amt" placeholder="e.g. 40000" oninput="syncSpayPayHint();cSpBd()"></div>
         <div class="fg" style="margin:0"><label>Still Due</label><div id="sp-due-amt" style="background:var(--s2);border:1px solid var(--bor);border-radius:8px;padding:11px 13px;font-family:'JetBrains Mono',monospace;font-size:var(--fs-md);color:var(--ora)">—</div></div>
       </div>
       <div id="sp-pay-hint" style="font-size:var(--fs-xs);color:var(--mut);margin-bottom:8px">Leave Paid So Far empty to mark the full amount as paid.</div>
@@ -6080,6 +6080,22 @@ function gSpBd(){
   });
   return items;
 }
+function spayFormPaidAmt(){
+  const bill=parseFloat(e$('sp-amt')?.value)||0;
+  const raw=e$('sp-paid-amt')?.value;
+  // Empty Paid So Far = fully paid, same as saveSpay.
+  let paid=(raw===''||raw==null)?bill:(parseFloat(raw)||0);
+  return Math.max(0,Math.min(bill,paid));
+}
+// Leftover that may be labeled kept / uncollected. Zero while any balance is still due:
+// unpaid cash is not money the sub-contractor retained.
+function spayKeptRemainder(amount,paid,bdTotal){
+  const bill=Number(amount)||0;
+  const cash=Math.max(0,Number(paid)||0);
+  if(bill>0&&cash+0.005<bill)return 0;
+  const base=bill>0?Math.min(cash||bill,bill):cash;
+  return Math.max(0,base-(Number(bdTotal)||0));
+}
 function cSpBd(){
   const items=gSpBd();
   const total=items.reduce((s,b)=>s+b.amount,0);
@@ -6091,9 +6107,13 @@ function cSpBd(){
   hint.style.display='block';
   if(!payAmt){hint.style.color='var(--mut)';hint.textContent='Enter the main payment amount above.';return;}
   const rem=payAmt-total;
+  if(rem<-0.01){hint.style.color='var(--red)';hint.textContent='Breakdown exceeds payment by PKR '+fmt(Math.abs(rem));return;}
+  const paid=spayFormPaidAmt();
+  const due=Math.max(0,payAmt-paid);
+  // While anything is still due, the gap under the breakdown is unpaid cash — not kept / uncollected.
+  if(due>0.005){hint.style.display='none';return;}
   if(Math.abs(rem)<0.01){hint.style.color='var(--grn)';hint.textContent='✓ Breakdown matches full payment.';}
-  else if(rem>0){hint.style.color='var(--mut)';hint.textContent='Unallocated / kept by main sub-con: PKR '+fmt(rem);}
-  else{hint.style.color='var(--red)';hint.textContent='Breakdown exceeds payment by PKR '+fmt(Math.abs(rem));}
+  else{hint.style.color='var(--mut)';hint.textContent='Unallocated / kept by main sub-con: PKR '+fmt(rem);}
 }
 function fmtSpBd(list){
   if(!list||!list.length)return '';
@@ -7046,7 +7066,7 @@ async function pdfSubProjStatement(subconId,projectId){
       let forWhom='—';
       if(bd.length){
         const lines=bd.map(b=>`${b.trade||'Other'}${b.name?' · '+b.name:''}: ${fmt(b.amount)}`);
-        const kept=Math.round(((Number(p.amount)||0)-bdTotal)*100)/100;
+        const kept=Math.round(spayKeptRemainder(p.amount,spayPaidAmt(p),bdTotal)*100)/100;
         if(kept>0.01)lines.push(`(kept / not distributed): ${fmt(kept)}`);
         forWhom=lines.join('\n');
       }
@@ -7146,6 +7166,7 @@ function syncSpayPayHint(){
     else if(paid<=0)hint.textContent='⏳ Unpaid — full amount still due (not in Total Paid until you pay).';
     else hint.textContent=`🟡 Partial — PKR ${fmt(paid)} paid counts; PKR ${fmt(due)} still due.`;
   }
+  if(typeof cSpBd==='function')cSpBd();
 }
 function setSpPaidQuick(mode){
   const bill=parseFloat(e$('sp-amt')?.value)||0;
@@ -7218,8 +7239,9 @@ function spayRowHtml(p){
 // overlap: a breakdown line whose labour type is Kept by Sub-Contractor, and
 // any paid leftover that was never assigned to a breakdown line (the payment
 // form's "Unallocated / kept by main sub-con"). The leftover is only cash paid
-// minus the breakdown sum — tagged kept lines stay their own lines. A zero
-// leftover adds no line. Hyphens fold to spaces, so "kept by sub-contractor",
+// minus the breakdown sum, and only after the payment is fully paid — while a
+// balance is still due that leftover is unpaid cash, not kept. Tagged kept
+// lines stay their own lines. A zero leftover adds no line. Hyphens fold to spaces, so "kept by sub-contractor",
 // "kept by contractor", "kept by the sub-contractor", "sub contractor kept",
 // "kept by sub-con", and "retained by sub-contractor" land in that same section.
 const WORK_SPEND_KEPT_KEY='canon:Kept by Sub-Contractor';
@@ -7319,11 +7341,13 @@ function workSpendCanon(raw){
 // Paid portion only. Each further-breakdown line keeps its own trade.
 // Cash paid above that breakdown is the unallocated remainder kept by the main
 // sub-contractor: one line in Kept by Sub-Contractor, named for this payment.
+// That leftover is recorded only when nothing is still due. A partial payment
+// does not file the still-due amount, or any paid gap, as kept / uncollected.
 // It is not filed under the phase or under Shuttering / Mason / the other trades.
 // An explicit Kept by Sub-Contractor breakdown line is already in the slices
 // and is not added again. A zero remainder adds nothing. No breakdown at all
 // still uses Phase (a whole Kept by Sub-Contractor payment stays in this block).
-// Slice amounts add back to the cash paid.
+// When the payment is fully paid, slice amounts add back to the cash paid.
 function spayWorkSlices(p){
   const paid=spayPaidAmt(p);
   if(!(paid>0.005))return [];
@@ -7345,9 +7369,9 @@ function spayWorkSlices(p){
   const bd=(p.breakdown||[]).filter(b=>(parseFloat(b.amount)||0)>0);
   if(!bd.length)return [finish([phase,desc],'',paid)];
   const bdSum=bd.reduce((s,b)=>s+(parseFloat(b.amount)||0),0);
-  const bill=amount>0?amount:bdSum;
-  const cover=Math.min(bdSum,bill);
-  const bdPaid=bill>0?paid*(cover/bill):Math.min(paid,bdSum);
+  // Fill breakdown lines from cash actually paid. Do not scale them down just
+  // because the agreed amount is higher than the breakdown.
+  const bdPaid=Math.min(paid,bdSum);
   const slices=[];
   bd.forEach(b=>{
     const part=bdSum>0?bdPaid*((parseFloat(b.amount)||0)/bdSum):0;
@@ -7360,7 +7384,7 @@ function spayWorkSlices(p){
   });
   const used=slices.reduce((s,x)=>s+x.amount,0);
   const rest=paid-used;
-  if(rest>0.005){
+  if(rest>0.005&&!spayHasDue(p)){
     slices.push(Object.assign({},meta,{
       raw:'Unallocated / kept by main sub-con',
       canonKey:WORK_SPEND_KEPT_KEY,
@@ -11297,14 +11321,15 @@ async function pdfSpayConfirm(id){
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(130,125,118);
     doc.text('FURTHER PAYMENT BREAKDOWN',14,y);y+=5;
     const bdTotal=r.breakdown.reduce((s,b)=>s+b.amount,0);
-    const kept=Math.max(0,(r.amount||0)-bdTotal);
+    const kept=spayKeptRemainder(r.amount,spayPaidAmt(r),bdTotal);
+    const bdMatches=Math.abs((r.amount||0)-bdTotal)<0.01;
     doc.autoTable({
       startY:y,
       head:[['Trade / Role','Person Name','Amount (PKR)']],
       body:r.breakdown.map(b=>[b.trade||'Other',b.name||'—',fmt(b.amount)]),
       foot:[
         ['','Breakdown Total','PKR '+fmt(bdTotal)],
-        ...(kept>0?[['','Kept by main sub-con','PKR '+fmt(kept)]]:[['','','Matches full payment']])
+        ...(kept>0?[['','Kept by main sub-con','PKR '+fmt(kept)]]:(bdMatches?[['','','Matches full payment']]:[]))
       ],
       styles:{fontSize:9,cellPadding:3,textColor:[30,30,30]},
       headStyles:{fillColor:[245,243,239],textColor:[130,125,118],fontStyle:'bold',fontSize:8},
@@ -11332,7 +11357,7 @@ async function pdfSpayConfirm(id){
         if(bd.length){
           const bdTotal=bd.reduce((s,b)=>s+(Number(b.amount)||0),0);
           const lines=bd.map(b=>`${b.trade||'Other'}${b.name?' · '+b.name:''}: ${fmt(b.amount)}`);
-          const kept=Math.round(((Number(p.amount)||0)-bdTotal)*100)/100;
+          const kept=Math.round(spayKeptRemainder(p.amount,spayPaidAmt(p),bdTotal)*100)/100;
           if(kept>0.01)lines.push(`(kept / not distributed): ${fmt(kept)}`);
           forWhom=lines.join('\n');
         }
@@ -14809,7 +14834,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-29-v142';
+const APP_VERSION='2026-12-31-v143';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
