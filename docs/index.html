@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BuildPro">
-<meta name="app-version" content="2026-12-31-v143">
+<meta name="app-version" content="2027-01-01-v144">
 <title>BuildPro CRM</title>
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
@@ -395,6 +395,15 @@ select option{background:var(--s2);}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
 .grp-body-hidden{display:none!important;}
 .grp-hd:active{opacity:.92;}
+/* Phone-width group headers: names wrap instead of shrinking to one or two letters.
+   Amounts and PDF/Contract stay tappable, and drop under the name when the row is narrow. */
+.grp-hd-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;width:100%;}
+.grp-hd-main{min-width:min(100%,11rem);flex:1 1 11rem;}
+.grp-hd-name{font-size:var(--fs-sm);font-weight:700;min-width:min(100%,11rem);flex:1 1 11rem;line-height:1.35;overflow-wrap:anywhere;word-break:break-word;}
+.grp-hd-count{color:var(--mut);font-weight:400;font-size:var(--fs-xs);}
+.grp-hd-acts{display:flex;gap:7px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;}
+.grp-hd-amt{font-family:'JetBrains Mono',monospace;font-size:var(--fs-xs);white-space:nowrap;}
+.grp-hd-side{text-align:right;flex-shrink:0;font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace;margin-left:auto;}
 .td{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 
 /* USER MENU */
@@ -6925,12 +6934,12 @@ function renderPay(){
     const pdfBtns=[];
     if(hasContract)pdfBtns.push(`<button class="ca gold" style="padding:4px 8px;font-size:10px;flex:none" onclick="event.stopPropagation();pdfClientReceived('${jsq(cid)}','contract')">⬇ Contract</button>`);
     if(hasMaterial)pdfBtns.push(`<button class="ca gold" style="padding:4px 8px;font-size:10px;flex:none" onclick="event.stopPropagation();pdfClientReceived('${jsq(cid)}','material')">⬇ Material</button>`);
-    const header=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-        <div style="min-width:0">
-          <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${htmlEsc(g.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(g.rows.length)}</span></div>
+    const header=`<div class="grp-hd-row" style="align-items:flex-start">
+        <div class="grp-hd-main">
+          <div class="grp-hd-name">👤 ${htmlEsc(g.name)} <span class="grp-hd-count">· ${htmlEsc(g.rows.length)}</span></div>
           ${pdfBtns.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${pdfBtns.join('')}</div>`:''}
         </div>
-        <div style="font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace;flex-shrink:0;text-align:right;line-height:1.45">${sumLines.join('')}</div>
+        <div class="grp-hd-side" style="line-height:1.45">${sumLines.join('')}</div>
       </div>`;
     return collapsibleSection(gid,header,g.rows.map(renderPayCard).join(''),open);
   }).join('');
@@ -7583,9 +7592,9 @@ function renderSubWork(){
     const id='subw-proj-'+pg.pid;
     const open=!collapsedGroups[id];
     const title=(pg.pid==='__none__'?'📌 ':'📁 ')+agrEsc(pg.projName);
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${htmlEsc(title)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· Paid</span></div>
-      <span style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-xs);color:var(--red);flex-shrink:0">-${fmt(paid)}</span>
+    const header=`<div class="grp-hd-row">
+      <div class="grp-hd-name">${htmlEsc(title)} <span class="grp-hd-count">· Paid</span></div>
+      <span class="grp-hd-amt" style="color:var(--red)">-${fmt(paid)}</span>
     </div>`;
     const emptyHtml=split.kept&&!split.labour.length
       ?'<div style="padding:12px 13px;font-size:var(--fs-xs);color:var(--mut)">No other paid labour or rental here. Kept by Sub-Contractor is at the top.</div>'
@@ -7605,13 +7614,13 @@ function renderSubWork(){
     const pct=totalContract>0?Math.min(100,Math.round(totalPaid/totalContract*100)):0;
     const gid='subw-grp-'+s.id;
     const open=!collapsedGroups[gid];
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    const header=`<div class="grp-hd-row">
       ${selBox('sub',s.id,'subcons')}
-      <div style="min-width:0;flex:1">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${agrEsc(s.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(allPaysRaw.length)}</span></div>
+      <div class="grp-hd-main">
+        <div class="grp-hd-name">${agrEsc(s.name)} <span class="grp-hd-count">· ${htmlEsc(allPaysRaw.length)}</span></div>
         <div style="margin-top:3px"><span class="b ${htmlEsc(trC(s.trade))}">${agrEsc(s.trade||'')}</span>${s.phone?`<span style="font-size:var(--fs-xs);color:var(--mut);margin-left:6px">${agrEsc(s.phone)}</span>`:''}</div>
       </div>
-      <div style="text-align:right;flex-shrink:0;font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace">
+      <div class="grp-hd-side">
         <div style="color:var(--red)">-${fmt(totalPaid)}</div>
         <div style="color:${htmlEsc(remClr)};margin-top:2px">${fmt(Math.abs(rem))} ${htmlEsc(rem<0?'over':'left')}</div>
         ${totalDue>0?`<div style="color:var(--ora);margin-top:2px">${fmt(totalDue)} due</div>`:''}
@@ -7689,13 +7698,13 @@ function renderSub(){
     });
     const gid='sub-grp-'+s.id;
     const open=!collapsedGroups[gid];
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    const header=`<div class="grp-hd-row">
       ${selBox('sub',s.id,'subcons')}
-      <div style="min-width:0;flex:1">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${htmlEsc(s.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(allPays.length)}</span></div>
+      <div class="grp-hd-main">
+        <div class="grp-hd-name">${htmlEsc(s.name)} <span class="grp-hd-count">· ${htmlEsc(allPays.length)}</span></div>
         <div style="margin-top:3px"><span class="b ${htmlEsc(trC(s.trade))}">${htmlEsc(s.trade)}</span>${s.phone?`<span style="font-size:var(--fs-xs);color:var(--mut);margin-left:6px">${htmlEsc(s.phone)}</span>`:''}</div>
       </div>
-      <div style="text-align:right;flex-shrink:0;font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace">
+      <div class="grp-hd-side">
         <div style="color:var(--red)">-${fmt(totalPaid)}</div>
         <div style="color:${htmlEsc(remClr)};margin-top:2px">${fmt(Math.abs(rem))} ${htmlEsc(rem<0?'over':'left')}</div>
         ${totalDue>0?`<div style="color:var(--ora);margin-top:2px">${fmt(totalDue)} due</div>`:''}
@@ -7705,10 +7714,10 @@ function renderSub(){
       const showProjStats=byProject.length>1||unlinkedPays.length===0;
       const pgid='sub-proj-'+s.id+'-'+pg.pid;
       const pOpen=!collapsedGroups[pgid];
-      const pHeader=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">📁 ${htmlEsc(pg.projName)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(pg.projPays.length)}</span></div>
-        <div style="display:flex;gap:7px;align-items:center;flex-shrink:0">
-          <span style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-xs);color:var(--red)">-${fmt(pg.projTotal)}</span>
+      const pHeader=`<div class="grp-hd-row">
+        <div class="grp-hd-name">📁 ${htmlEsc(pg.projName)} <span class="grp-hd-count">· ${htmlEsc(pg.projPays.length)}</span></div>
+        <div class="grp-hd-acts">
+          <span class="grp-hd-amt" style="color:var(--red)">-${fmt(pg.projTotal)}</span>
           <button class="ca gold" style="padding:5px 9px;font-size:var(--fs-xs);flex:none" onclick="event.stopPropagation();pdfSubProjStatement('${jsq(s.id)}','${jsq(pg.pid)}')">⬇ PDF</button>
           <button class="ca blu" style="padding:5px 9px;font-size:var(--fs-xs);flex:none" onclick="event.stopPropagation();openSpCon('${jsq(s.id)}','${jsq(pg.pid)}')">✏️ Contract</button>
         </div>
@@ -10210,10 +10219,10 @@ function renderExp(){
       ?`<button class="ca" style="flex:none;padding:5px 9px;font-size:var(--fs-xs);color:#4D94D4;border-color:rgba(77,148,212,.3);background:rgba(77,148,212,.06)" onclick="event.stopPropagation();pdfExpProjectOwner('${jsq(pid)}','${esc(projName)}')">⬇ Owner</button>
          <button class="ca" style="flex:none;padding:5px 9px;font-size:var(--fs-xs);color:#4D94D4;border-color:rgba(77,148,212,.3);background:rgba(77,148,212,.06)" onclick="event.stopPropagation();pdfReimbursement('${jsq(pid)}','${esc(projName)}')">⬇ Reimb</button>`
       :`<button class="ca gold" style="flex:none;padding:5px 9px;font-size:var(--fs-xs)" onclick="event.stopPropagation();pdfExpProjectContractor('${jsq(pid)}','${esc(projName)}')">⬇ PDF</button>`;
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">📁 ${htmlEsc(projName)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(entryCount)}</span></div>
-      <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
-        <span style="font-family:'JetBrains Mono',monospace;font-size:var(--fs-xs);color:var(--red)">-${fmt(totalDisplay)}</span>
+    const header=`<div class="grp-hd-row">
+      <div class="grp-hd-name">📁 ${htmlEsc(projName)} <span class="grp-hd-count">· ${htmlEsc(entryCount)}</span></div>
+      <div class="grp-hd-acts">
+        <span class="grp-hd-amt" style="color:var(--red)">-${fmt(totalDisplay)}</span>
         ${pdfBtns}
       </div>
     </div>`;
@@ -13654,9 +13663,9 @@ function renderProj(){
     const gid='proj-grp-'+p.id;
     const open=!collapsedGroups[gid];
     const locBits=[p.loc,p.plot].filter(Boolean).join(' · ');
-    const header=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-      <div style="min-width:0;flex:1">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${htmlEsc(p.name)}</div>
+    const header=`<div class="grp-hd-row" style="align-items:flex-start">
+      <div class="grp-hd-main">
+        <div class="grp-hd-name">${htmlEsc(p.name)}</div>
         ${locBits?`<div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${htmlEsc(locBits)}</div>`:''}
         ${cli?`<div style="font-size:var(--fs-xs);color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${htmlEsc(cli.name)}${htmlEsc(cli.phone?' · '+cli.phone:'')}</div>`:''}
         <div style="margin-top:5px"><span class="b b-b">${htmlEsc(p.phase||'—')}</span>${p.lumpSum?'<span class="b" style="background:rgba(77,148,212,.15);color:#4D94D4;margin-left:4px;font-size:9px">🧾 Owner Reimburses</span>':''}${agr?` <span class="b b-g" style="font-size:9px">✍️ ${htmlEsc(agr.status)}</span>`:''}${showStock?` <span class="b" style="background:rgba(201,123,58,.15);color:var(--ora);margin-left:4px;font-size:9px">📦 Stock</span>`:''}${chk.pending?` <span class="b" style="background:rgba(224,85,85,.15);color:var(--red);margin-left:4px;font-size:9px">⚠ ${htmlEsc(chk.pending)} change${htmlEsc(chk.pending>1?'s':'')}</span>`:''}</div>
@@ -13859,9 +13868,9 @@ function renderLedger(){
     const pOut=ptxns.filter(t=>t.dir==='out'&&!t.pending).reduce((s,t)=>s+t.amount,0);
     const gid='led-grp-'+String(proj.key).replace(/[^a-z0-9]/gi,'_');
     const open=!collapsedGroups[gid];
-    const header=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📁 ${htmlEsc(proj.name)} <span style="color:var(--mut);font-weight:400;font-size:var(--fs-xs)">· ${htmlEsc(ptxns.length)}</span></div>
-        <div style="text-align:right;font-size:var(--fs-xs);font-family:'JetBrains Mono',monospace;flex-shrink:0"><span style="color:var(--grn)">+${fmt(pIn)}</span> <span style="color:var(--mut)">|</span> <span style="color:var(--red)">-${fmt(pOut)}</span></div>
+    const header=`<div class="grp-hd-row">
+        <div class="grp-hd-name">📁 ${htmlEsc(proj.name)} <span class="grp-hd-count">· ${htmlEsc(ptxns.length)}</span></div>
+        <div class="grp-hd-side"><span style="color:var(--grn)">+${fmt(pIn)}</span> <span style="color:var(--mut)">|</span> <span style="color:var(--red)">-${fmt(pOut)}</span></div>
       </div>`;
     const body=`<div style="background:var(--s1);border:1px solid var(--bor);border-radius:var(--r);overflow:hidden">
       ${ptxns.map(t=>`<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px;border-bottom:1px solid var(--bor);opacity:${htmlEsc(t.pending?'.75':'1')}">
@@ -14834,7 +14843,7 @@ function crmSnapshot(){
 
 // ════ SERVICE WORKER / AUTO-UPDATE ════
 // Keep in sync with sw.js APP_VERSION and <meta name="app-version"> — bump all three together.
-const APP_VERSION='2026-12-31-v143';
+const APP_VERSION='2027-01-01-v144';
 // Primary OTA host for the Android Capacitor shell (see capacitor.config.json server.url).
 // GitHub Pages is the live OTA source of truth while Wasmer Edge GitHub deploys are failing.
 const OTA_ORIGIN='https://abbashafiz.github.io/Buildpro-crm';
